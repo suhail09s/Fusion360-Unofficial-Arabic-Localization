@@ -1,0 +1,766 @@
+﻿param(
+    [Alias("Restore")]
+    [switch]$Uninstall,
+    [switch]$Silent,
+    [switch]$Rtl,
+    [switch]$Force,
+    [switch]$UpdateIfChanged,
+    [ValidateSet("standard", "pro")]
+    [string]$Mode = "standard",
+    [string]$FusionRoot = "",
+    [string]$OptionsXml = "",
+    [string]$BackupBase = "",
+    [string]$PrefsJson = "",
+    [string]$PreviewPng = "",
+    [int]$PreviewTab = 0,
+    [switch]$VerifyUiEvents
+)
+
+$ErrorActionPreference = "Stop"
+$DataDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Split-Path -Parent $DataDir
+$ApplyScript = Join-Path $DataDir "apply_pack.py"
+
+if (-not $PrefsJson) {
+    $PrefsJson = Join-Path $env:LOCALAPPDATA "Fusion360-Arabic\terminology_prefs.json"
+}
+
+function Find-FusionRoot {
+    param([string]$Override)
+    if ($Override -and (Test-Path (Join-Path $Override "StringTable\tr-TR"))) {
+        return $Override
+    }
+    $prodBase = Join-Path $env:LOCALAPPDATA "Autodesk\webdeploy\production"
+    if (-not (Test-Path $prodBase)) { return $null }
+    $dirs = Get-ChildItem -Path $prodBase -Directory -ErrorAction SilentlyContinue |
+        Where-Object { (Test-Path (Join-Path $_.FullName "Fusion360.exe")) -and (Test-Path (Join-Path $_.FullName "StringTable\tr-TR")) } |
+        Sort-Object { (Get-Item (Join-Path $_.FullName "Fusion360.exe")).LastWriteTime } -Descending
+    if ($dirs.Count -gt 0) { return $dirs[0].FullName }
+    return $null
+}
+
+function Find-PythonExe {
+    param([string]$Root)
+    if ($Root) {
+        $bundled = Join-Path $Root "Python\python.exe"
+        if (Test-Path $bundled) { return $bundled }
+    }
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+function Invoke-ApplyPack {
+    param(
+        [string]$Action,
+        [string]$Root,
+        [string]$UseMode = "standard",
+        [switch]$UseRtl,
+        [switch]$UseForce
+    )
+    if (-not $Root) { throw "لم يتم تحديد مجلد تثبيت Autodesk Fusion 360." }
+    $py = Find-PythonExe -Root $Root
+    if (-not $py) { throw "لم يتم العثور على Python المدمج داخل مجلد Fusion 360." }
+    $argsList = @($ApplyScript, $Action, "--fusion-root", $Root)
+    if ($Action -eq "install") { $argsList += @("--mode", $UseMode) }
+    if ($OptionsXml) { $argsList += @("--options-xml", $OptionsXml) }
+    if ($BackupBase) { $argsList += @("--backup-base", $BackupBase) }
+    if ($PrefsJson -and $Action -eq "install") { $argsList += @("--prefs-json", $PrefsJson) }
+    if ($UseRtl) { $argsList += "--rtl" }
+    if ($UseForce) { $argsList += "--force" }
+    if ($UpdateIfChanged) { $argsList += "--update-if-changed" }
+
+    $env:PYTHONPATH = if (Test-Path (Join-Path $DataDir "terminology.py")) { $DataDir } else { $RepoRoot }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $out = (& $py @argsList 2>&1 | ForEach-Object { $_.ToString() })
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if ($code -ne 0) {
+        throw ($out -join "`n")
+    }
+    return ($out -join "`n")
+}
+
+function Load-TerminologyCatalog {
+    param([string]$Root)
+    $catFile = Join-Path $DataDir "terminology_catalog.json"
+    if (Test-Path $catFile) {
+        return ([System.IO.File]::ReadAllText($catFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json).terms
+    }
+    $termPy = if (Test-Path (Join-Path $DataDir "terminology.py")) { Join-Path $DataDir "terminology.py" } else { Join-Path $RepoRoot "terminology.py" }
+    $py = Find-PythonExe -Root $Root
+    if ($py -and (Test-Path $termPy)) {
+        $pyParent = Split-Path -Parent $termPy
+        $env:PYTHONPATH = $pyParent
+        $tmpCat = [System.IO.Path]::GetTempFileName()
+        try {
+            & $py -c "from pathlib import Path; import terminology; terminology.export_catalog_json(Path(r'$tmpCat'))" | Out-Null
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $tmpCat)) {
+                return ([System.IO.File]::ReadAllText($tmpCat, [System.Text.Encoding]::UTF8) | ConvertFrom-Json).terms
+            }
+        } finally {
+            Remove-Item $tmpCat -ErrorAction SilentlyContinue
+        }
+    }
+    return @()
+}
+
+function Load-UserPrefs {
+    if (-not (Test-Path $PrefsJson)) { return @{} }
+    try {
+        $raw = [System.IO.File]::ReadAllText($PrefsJson, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $ht = @{}
+        foreach ($prop in $raw.PSObject.Properties) {
+            $ht[$prop.Name] = [string]$prop.Value
+        }
+        return $ht
+    } catch {
+        return @{}
+    }
+}
+
+function Save-UserPrefs {
+    param([hashtable]$Prefs, [array]$Catalog)
+    $dir = Split-Path -Parent $PrefsJson
+    if ($dir -and -not (Test-Path $dir)) {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    }
+    $clean = @{}
+    foreach ($t in $Catalog) {
+        $tid = $t.id
+        if ($Prefs.ContainsKey($tid) -and $Prefs[$tid] -and ($Prefs[$tid] -ne $t.default)) {
+            $clean[$tid] = $Prefs[$tid]
+        }
+    }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $jsonOut = if ($clean.Count -eq 0) { "{}" } else { ($clean | ConvertTo-Json -Depth 3) }
+    $tmp = "$PrefsJson.tmp"
+    [System.IO.File]::WriteAllText($tmp, $jsonOut, $utf8NoBom)
+    Move-Item -Force $tmp $PrefsJson
+}
+
+if ($Silent) {
+    $root = Find-FusionRoot -Override $FusionRoot
+    if (-not $root) {
+        Write-Error "Fusion 360 installation not found."
+        exit 1
+    }
+    if ($Uninstall) {
+        $res = Invoke-ApplyPack -Action "uninstall" -Root $root
+    } else {
+        $res = Invoke-ApplyPack -Action "install" -Root $root -UseMode $Mode -UseRtl:$Rtl -UseForce:$Force
+    }
+    Write-Output $res
+    exit 0
+}
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+if ($VerifyUiEvents) {
+    [System.Windows.Forms.Application]::SetUnhandledExceptionMode([System.Windows.Forms.UnhandledExceptionMode]::ThrowException)
+}
+
+$script:CurrentRoot = Find-FusionRoot -Override $FusionRoot
+$script:Catalog = Load-TerminologyCatalog -Root $script:CurrentRoot
+$script:UserPrefs = Load-UserPrefs
+
+$bgDark = [System.Drawing.Color]::FromArgb(24, 26, 31)
+$bgCard = [System.Drawing.Color]::FromArgb(32, 35, 42)
+$bgRow  = [System.Drawing.Color]::FromArgb(38, 42, 50)
+$bgRowMod = [System.Drawing.Color]::FromArgb(32, 52, 48)
+$fgMain = [System.Drawing.Color]::FromArgb(240, 242, 245)
+$fgSub  = [System.Drawing.Color]::FromArgb(170, 178, 190)
+$accent = [System.Drawing.Color]::FromArgb(0, 120, 212)
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "تعريب Autodesk Fusion 360"
+$form.Size = New-Object System.Drawing.Size(690, 610)
+$form.StartPosition = "CenterScreen"
+$form.FormBorderStyle = "FixedDialog"
+$form.MaximizeBox = $false
+$form.RightToLeft = [System.Windows.Forms.RightToLeft]::Yes
+$form.RightToLeftLayout = $true
+$form.BackColor = $bgDark
+$form.ForeColor = $fgMain
+$form.Font = New-Object System.Drawing.Font("Segoe UI", 10.5)
+
+$titleLbl = New-Object System.Windows.Forms.Label
+$titleLbl.Text = "حزمة اللغة العربية لبرنامج Autodesk Fusion 360"
+$titleLbl.Font = New-Object System.Drawing.Font("Segoe UI", 13.5, [System.Drawing.FontStyle]::Bold)
+$titleLbl.Location = New-Object System.Drawing.Point(20, 12)
+$titleLbl.Size = New-Object System.Drawing.Size(635, 32)
+$form.Controls.Add($titleLbl)
+
+$tabs = New-Object System.Windows.Forms.TabControl
+$tabs.Location = New-Object System.Drawing.Point(20, 50)
+$tabs.Size = New-Object System.Drawing.Size(635, 510)
+$tabs.Font = New-Object System.Drawing.Font("Segoe UI", 10.5, [System.Drawing.FontStyle]::Bold)
+$form.Controls.Add($tabs)
+
+# ======================== TAB 1: التثبيت والإعدادات ========================
+$tabInstall = New-Object System.Windows.Forms.TabPage
+$tabInstall.Text = "التثبيت والإعدادات"
+$tabInstall.BackColor = $bgDark
+$tabInstall.ForeColor = $fgMain
+$tabInstall.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$tabs.TabPages.Add($tabInstall)
+
+$lblPathTitle = New-Object System.Windows.Forms.Label
+$lblPathTitle.Text = "مجلد برنامج Fusion 360:"
+$lblPathTitle.Location = New-Object System.Drawing.Point(18, 14)
+$lblPathTitle.Size = New-Object System.Drawing.Size(592, 22)
+$tabInstall.Controls.Add($lblPathTitle)
+
+$txtPath = New-Object System.Windows.Forms.TextBox
+$txtPath.ReadOnly = $true
+$txtPath.BackColor = $bgCard
+$txtPath.ForeColor = $fgMain
+$txtPath.BorderStyle = "FixedSingle"
+$txtPath.RightToLeft = [System.Windows.Forms.RightToLeft]::No
+$txtPath.Text = if ($script:CurrentRoot) { $script:CurrentRoot } else { "لم يتم العثور على مجلد Fusion 360 تلقائيًا — حدّده يدويًا" }
+$txtPath.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$txtPath.Location = New-Object System.Drawing.Point(132, 40)
+$txtPath.Size = New-Object System.Drawing.Size(478, 26)
+$tabInstall.Controls.Add($txtPath)
+
+$btnBrowse = New-Object System.Windows.Forms.Button
+$btnBrowse.Text = "تحديد يدوي..."
+$btnBrowse.BackColor = [System.Drawing.Color]::FromArgb(55, 60, 70)
+$btnBrowse.ForeColor = $fgMain
+$btnBrowse.FlatStyle = "Flat"
+$btnBrowse.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$btnBrowse.Location = New-Object System.Drawing.Point(18, 39)
+$btnBrowse.Size = New-Object System.Drawing.Size(104, 28)
+$tabInstall.Controls.Add($btnBrowse)
+
+$lblCurrentState = New-Object System.Windows.Forms.Label
+$lblCurrentState.Location = New-Object System.Drawing.Point(18, 74)
+$lblCurrentState.Size = New-Object System.Drawing.Size(592, 24)
+$lblCurrentState.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$lblCurrentState.ForeColor = [System.Drawing.Color]::FromArgb(140, 205, 255)
+$tabInstall.Controls.Add($lblCurrentState)
+
+$grpMode = New-Object System.Windows.Forms.GroupBox
+$grpMode.Text = "اختر نسخة التثبيت"
+$grpMode.Font = New-Object System.Drawing.Font("Segoe UI", 10.5, [System.Drawing.FontStyle]::Bold)
+$grpMode.ForeColor = $fgMain
+$grpMode.Location = New-Object System.Drawing.Point(18, 108)
+$grpMode.Size = New-Object System.Drawing.Size(592, 162)
+$tabInstall.Controls.Add($grpMode)
+
+$radStandard = New-Object System.Windows.Forms.RadioButton
+$radStandard.Text = "النسخة القياسية Standard (بدون تعديل ملفات DLL — آمنة مع Smart App Control)"
+$radStandard.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$radStandard.Location = New-Object System.Drawing.Point(16, 30)
+$radStandard.Size = New-Object System.Drawing.Size(560, 26)
+$radStandard.Checked = ($Mode -ne "pro")
+$grpMode.Controls.Add($radStandard)
+
+$lblStdNote = New-Object System.Windows.Forms.Label
+$lblStdNote.Text = "تستخدم خانة tr-TR مع بقاء الإنجليزية سليمة؛ النصوص السحابية و ViewCube تظهر بالتركية."
+$lblStdNote.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$lblStdNote.ForeColor = $fgSub
+$lblStdNote.Location = New-Object System.Drawing.Point(34, 58)
+$lblStdNote.Size = New-Object System.Drawing.Size(540, 22)
+$grpMode.Controls.Add($lblStdNote)
+
+$radPro = New-Object System.Windows.Forms.RadioButton
+$radPro.Text = "النسخة المعدّلة Pro (تعديل NaNeuCAM10.dll فقط — موصى بها)"
+$radPro.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$radPro.Location = New-Object System.Drawing.Point(16, 90)
+$radPro.Size = New-Object System.Drawing.Size(560, 26)
+$radPro.Checked = ($Mode -eq "pro")
+$grpMode.Controls.Add($radPro)
+
+$lblProNote = New-Object System.Windows.Forms.Label
+$lblProNote.Text = "تستخدم خانة en-US؛ أي نص غير معرّب أو سحابي (ViewCube والمساعد) يظهر بالإنجليزية."
+$lblProNote.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$lblProNote.ForeColor = [System.Drawing.Color]::FromArgb(140, 215, 175)
+$lblProNote.Location = New-Object System.Drawing.Point(34, 118)
+$lblProNote.Size = New-Object System.Drawing.Size(540, 24)
+$grpMode.Controls.Add($lblProNote)
+
+$chkRtl = New-Object System.Windows.Forms.CheckBox
+$chkRtl.Text = "تفعيل عكس اتجاه النوافذ بالكامل (RTL) — تجريبي"
+$chkRtl.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$chkRtl.Location = New-Object System.Drawing.Point(18, 282)
+$chkRtl.Size = New-Object System.Drawing.Size(580, 28)
+$chkRtl.Checked = $Rtl
+$tabInstall.Controls.Add($chkRtl)
+
+$lblTermsSummary = New-Object System.Windows.Forms.Label
+$lblTermsSummary.Location = New-Object System.Drawing.Point(18, 314)
+$lblTermsSummary.Size = New-Object System.Drawing.Size(592, 24)
+$lblTermsSummary.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$lblTermsSummary.ForeColor = $fgSub
+$tabInstall.Controls.Add($lblTermsSummary)
+
+$statusLbl = New-Object System.Windows.Forms.Label
+$statusLbl.Text = if ($script:CurrentRoot) { "الحالة: جاهز للتثبيت" } else { "تنبيه: يرجى تحديد مجلد Fusion 360 أولاً ثم المتابعة." }
+$statusLbl.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$statusLbl.ForeColor = if ($script:CurrentRoot) { [System.Drawing.Color]::FromArgb(120, 200, 255) } else { [System.Drawing.Color]::FromArgb(255, 200, 110) }
+$statusLbl.Location = New-Object System.Drawing.Point(18, 344)
+$statusLbl.Size = New-Object System.Drawing.Size(592, 48)
+$tabInstall.Controls.Add($statusLbl)
+
+$btnInstall = New-Object System.Windows.Forms.Button
+$btnInstall.Text = "تثبيت / تحديث التعريب"
+$btnInstall.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
+$btnInstall.BackColor = $accent
+$btnInstall.ForeColor = [System.Drawing.Color]::White
+$btnInstall.FlatStyle = "Flat"
+$btnInstall.Location = New-Object System.Drawing.Point(18, 404)
+$btnInstall.Size = New-Object System.Drawing.Size(240, 44)
+$tabInstall.Controls.Add($btnInstall)
+
+$btnUninstall = New-Object System.Windows.Forms.Button
+$btnUninstall.Text = "إزالة التعريب واستعادة الأصل"
+$btnUninstall.Font = New-Object System.Drawing.Font("Segoe UI", 10.5)
+$btnUninstall.BackColor = [System.Drawing.Color]::FromArgb(55, 59, 68)
+$btnUninstall.ForeColor = [System.Drawing.Color]::White
+$btnUninstall.FlatStyle = "Flat"
+$btnUninstall.Location = New-Object System.Drawing.Point(270, 404)
+$btnUninstall.Size = New-Object System.Drawing.Size(220, 44)
+$tabInstall.Controls.Add($btnUninstall)
+
+$btnOpenBackup = New-Object System.Windows.Forms.Button
+$btnOpenBackup.Text = "مجلد النسخ"
+$btnOpenBackup.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$btnOpenBackup.BackColor = [System.Drawing.Color]::FromArgb(45, 49, 58)
+$btnOpenBackup.ForeColor = $fgSub
+$btnOpenBackup.FlatStyle = "Flat"
+$btnOpenBackup.Location = New-Object System.Drawing.Point(500, 404)
+$btnOpenBackup.Size = New-Object System.Drawing.Size(110, 44)
+$tabInstall.Controls.Add($btnOpenBackup)
+
+# ======================== TAB 2: المصطلحات الشائعة ========================
+$tabTerms = New-Object System.Windows.Forms.TabPage
+$tabTerms.Text = "المصطلحات الشائعة"
+$tabTerms.BackColor = $bgDark
+$tabTerms.ForeColor = $fgMain
+$tabTerms.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$tabs.TabPages.Add($tabTerms)
+
+$lblTermIntro = New-Object System.Windows.Forms.Label
+$lblTermIntro.Text = "اختر المسمّى العربي الأنسب لأكثر مصطلحات Fusion 360 تكرارًا (يُحفظ ويُطبَّق عند التثبيت):"
+$lblTermIntro.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$lblTermIntro.ForeColor = $fgSub
+$lblTermIntro.Location = New-Object System.Drawing.Point(14, 10)
+$lblTermIntro.Size = New-Object System.Drawing.Size(598, 24)
+$tabTerms.Controls.Add($lblTermIntro)
+
+$txtSearch = New-Object System.Windows.Forms.TextBox
+$txtSearch.BackColor = $bgCard
+$txtSearch.ForeColor = $fgMain
+$txtSearch.BorderStyle = "FixedSingle"
+$txtSearch.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$txtSearch.Location = New-Object System.Drawing.Point(420, 40)
+$txtSearch.Size = New-Object System.Drawing.Size(192, 26)
+$tabTerms.Controls.Add($txtSearch)
+
+$lblSearchHint = New-Object System.Windows.Forms.Label
+$lblSearchHint.Text = "بحث:"
+$lblSearchHint.Location = New-Object System.Drawing.Point(382, 43)
+$lblSearchHint.Size = New-Object System.Drawing.Size(36, 22)
+$lblSearchHint.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$tabTerms.Controls.Add($lblSearchHint)
+
+$cmbCat = New-Object System.Windows.Forms.ComboBox
+$cmbCat.DropDownStyle = "DropDownList"
+$cmbCat.BackColor = $bgCard
+$cmbCat.ForeColor = $fgMain
+$cmbCat.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$cmbCat.Location = New-Object System.Drawing.Point(188, 40)
+$cmbCat.Size = New-Object System.Drawing.Size(185, 26)
+[void]$cmbCat.Items.Add("الكل")
+$catsAdded = New-Object System.Collections.Generic.HashSet[string]
+foreach ($t in $script:Catalog) {
+    if ($catsAdded.Add([string]$t.category)) {
+        [void]$cmbCat.Items.Add([string]$t.category)
+    }
+}
+$cmbCat.SelectedIndex = 0
+$tabTerms.Controls.Add($cmbCat)
+
+$btnPresetDefault = New-Object System.Windows.Forms.Button
+$btnPresetDefault.Text = "عربي تقني (افتراضي)"
+$btnPresetDefault.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$btnPresetDefault.BackColor = [System.Drawing.Color]::FromArgb(48, 53, 64)
+$btnPresetDefault.ForeColor = $fgMain
+$btnPresetDefault.FlatStyle = "Flat"
+$btnPresetDefault.Location = New-Object System.Drawing.Point(14, 39)
+$btnPresetDefault.Size = New-Object System.Drawing.Size(164, 28)
+$tabTerms.Controls.Add($btnPresetDefault)
+
+$btnPresetWorkshop = New-Object System.Windows.Forms.Button
+$btnPresetWorkshop.Text = "نمط الورش الدارج (سكتش / فيلت / تولباث)"
+$btnPresetWorkshop.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$btnPresetWorkshop.BackColor = [System.Drawing.Color]::FromArgb(35, 86, 75)
+$btnPresetWorkshop.ForeColor = [System.Drawing.Color]::White
+$btnPresetWorkshop.FlatStyle = "Flat"
+$btnPresetWorkshop.Location = New-Object System.Drawing.Point(14, 72)
+$btnPresetWorkshop.Size = New-Object System.Drawing.Size(270, 28)
+$tabTerms.Controls.Add($btnPresetWorkshop)
+
+$lblTermModCount = New-Object System.Windows.Forms.Label
+$lblTermModCount.Location = New-Object System.Drawing.Point(296, 76)
+$lblTermModCount.Size = New-Object System.Drawing.Size(316, 22)
+$lblTermModCount.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$lblTermModCount.ForeColor = [System.Drawing.Color]::FromArgb(140, 215, 175)
+$tabTerms.Controls.Add($lblTermModCount)
+
+$pnlTerms = New-Object System.Windows.Forms.Panel
+$pnlTerms.AutoScroll = $true
+$pnlTerms.BackColor = $bgCard
+$pnlTerms.BorderStyle = "FixedSingle"
+$pnlTerms.Location = New-Object System.Drawing.Point(14, 108)
+$pnlTerms.Size = New-Object System.Drawing.Size(598, 345)
+$tabTerms.Controls.Add($pnlTerms)
+
+$script:TermRows = @()
+$script:SuppressTermEvents = $false
+
+function Update-TermSummary {
+    $mod = 0
+    foreach ($t in $script:Catalog) {
+        $tid = $t.id
+        if ($script:UserPrefs.ContainsKey($tid) -and ($script:UserPrefs[$tid] -ne $t.default)) {
+            $mod++
+        }
+    }
+    $lblTermModCount.Text = "عدد المصطلحات المخصّصة: $mod من $($script:Catalog.Count)"
+    $lblTermsSummary.Text = if ($mod -gt 0) {
+        "المصطلحات الشائعة: تم تخصيص $mod مصطلحًا من تبويب المصطلحات الشائعة."
+    } else {
+        "المصطلحات الشائعة: استخدام القاموس العربي التقني الافتراضي (يمكنك التخصيص من التبويب الثاني)."
+    }
+}
+
+function Refresh-InstallStatus {
+    if (-not $script:CurrentRoot) {
+        $lblCurrentState.Text = "الحالة الحالية: بانتظار تحديد مجلد Fusion 360"
+        return
+    }
+    try {
+        $stJson = Invoke-ApplyPack -Action "status" -Root $script:CurrentRoot
+        $st = $stJson | ConvertFrom-Json
+        if ($st.installed -and $st.manifest) {
+            $mMode = if ($st.manifest.mode -eq "pro") { "Pro (en-US + DLL)" } else { "القياسية (tr-TR)" }
+            $cTerms = if ($null -ne $st.manifest.custom_terms_count) { $st.manifest.custom_terms_count } else { 0 }
+            $lblCurrentState.Text = "التثبيت الحالي: مفعّل | النسخة: $mMode | مصطلحات مخصصة: $cTerms"
+            $lblCurrentState.ForeColor = [System.Drawing.Color]::FromArgb(110, 230, 140)
+        } else {
+            $lblCurrentState.Text = "التثبيت الحالي: غير معرّب (النسخة الأصلية)"
+            $lblCurrentState.ForeColor = [System.Drawing.Color]::FromArgb(165, 195, 225)
+        }
+    } catch {
+        $lblCurrentState.Text = "التثبيت الحالي: تعذّر فحص الحالة"
+    }
+}
+
+function Build-TermRows {
+    $pnlTerms.SuspendLayout()
+    foreach ($t in $script:Catalog) {
+        $row = New-Object System.Windows.Forms.Panel
+        $row.Size = New-Object System.Drawing.Size(566, 46)
+        $row.BackColor = $bgRow
+        $row.Margin = New-Object System.Windows.Forms.Padding(0)
+
+        $lblEn = New-Object System.Windows.Forms.Label
+        $lblEn.Text = "$($t.en)  ($($t.freq)×)"
+        $lblEn.RightToLeft = [System.Windows.Forms.RightToLeft]::No
+        $lblEn.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+        $lblEn.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
+        $lblEn.ForeColor = $fgMain
+        $lblEn.Location = New-Object System.Drawing.Point(344, 4)
+        $lblEn.Size = New-Object System.Drawing.Size(212, 22)
+        $row.Controls.Add($lblEn)
+
+        $lblCat = New-Object System.Windows.Forms.Label
+        $lblCat.Text = [string]$t.category
+        $lblCat.Font = New-Object System.Drawing.Font("Segoe UI", 8)
+        $lblCat.ForeColor = $fgSub
+        $lblCat.Location = New-Object System.Drawing.Point(344, 26)
+        $lblCat.Size = New-Object System.Drawing.Size(212, 16)
+        $row.Controls.Add($lblCat)
+
+        $cmb = New-Object System.Windows.Forms.ComboBox
+        $cmb.DropDownStyle = "DropDownList"
+        $cmb.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+        $cmb.BackColor = [System.Drawing.Color]::FromArgb(26, 29, 36)
+        $cmb.ForeColor = $fgMain
+        $cmb.Location = New-Object System.Drawing.Point(12, 10)
+        $cmb.Size = New-Object System.Drawing.Size(320, 26)
+        foreach ($opt in $t.options) { [void]$cmb.Items.Add([string]$opt) }
+
+        $selVal = if ($script:UserPrefs.ContainsKey($t.id)) { $script:UserPrefs[$t.id] } else { [string]$t.default }
+        $idx = $cmb.Items.IndexOf($selVal)
+        $cmb.SelectedIndex = if ($idx -ge 0) { $idx } else { 0 }
+        if ($selVal -ne $t.default) { $row.BackColor = $bgRowMod }
+
+        $cmb.Tag = @{ Term = $t; Row = $row }
+        $cmb.Add_SelectedIndexChanged({
+            if ($script:SuppressTermEvents) { return }
+            $meta = $this.Tag
+            if (-not $meta) { return }
+            $termRef = $meta.Term
+            $rowRef = $meta.Row
+            $chosen = [string]$this.SelectedItem
+            if ($chosen -eq $termRef.default) {
+                $script:UserPrefs.Remove($termRef.id)
+                $rowRef.BackColor = $bgRow
+            } else {
+                $script:UserPrefs[$termRef.id] = $chosen
+                $rowRef.BackColor = $bgRowMod
+            }
+            Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
+            Update-TermSummary
+        })
+        $row.Controls.Add($cmb)
+
+        $pnlTerms.Controls.Add($row)
+        $script:TermRows += [PSCustomObject]@{ Term = $t; Panel = $row; Combo = $cmb }
+    }
+    $pnlTerms.ResumeLayout()
+}
+
+function Filter-TermRows {
+    $q = $txtSearch.Text.Trim().ToLowerInvariant()
+    $cat = [string]$cmbCat.SelectedItem
+    $pnlTerms.SuspendLayout()
+    $pnlTerms.AutoScrollPosition = New-Object System.Drawing.Point(0, 0)
+    $y = 6
+    foreach ($item in $script:TermRows) {
+        $t = $item.Term
+        $matchCat = ($cat -eq "الكل") -or ($t.category -eq $cat)
+        $matchSearch = (-not $q) -or ($t.en.ToLowerInvariant().Contains($q)) -or (($t.options -join " ").Contains($q))
+        if ($matchCat -and $matchSearch) {
+            $item.Panel.Visible = $true
+            $item.Panel.Location = New-Object System.Drawing.Point(8, $y)
+            $y += 50
+        } else {
+            $item.Panel.Visible = $false
+        }
+    }
+    $pnlTerms.ResumeLayout()
+}
+
+Build-TermRows
+Filter-TermRows
+Update-TermSummary
+Refresh-InstallStatus
+
+$txtSearch.Add_TextChanged({ Filter-TermRows })
+$cmbCat.Add_SelectedIndexChanged({ Filter-TermRows })
+
+$btnPresetDefault.Add_Click({
+    $script:SuppressTermEvents = $true
+    try {
+        $script:UserPrefs.Clear()
+        foreach ($item in $script:TermRows) {
+            $item.Combo.SelectedIndex = 0
+            $item.Panel.BackColor = $bgRow
+        }
+        Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
+        Update-TermSummary
+    } finally {
+        $script:SuppressTermEvents = $false
+    }
+})
+
+$btnPresetWorkshop.Add_Click({
+    $script:SuppressTermEvents = $true
+    try {
+        foreach ($item in $script:TermRows) {
+            $t = $item.Term
+            $w = [string]$t.workshop
+            $idx = $item.Combo.Items.IndexOf($w)
+            if ($idx -ge 0) { $item.Combo.SelectedIndex = $idx }
+            if ($w -ne $t.default) {
+                $script:UserPrefs[$t.id] = $w
+                $item.Panel.BackColor = $bgRowMod
+            } else {
+                $script:UserPrefs.Remove($t.id)
+                $item.Panel.BackColor = $bgRow
+            }
+        }
+        Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
+        Update-TermSummary
+    } finally {
+        $script:SuppressTermEvents = $false
+    }
+})
+
+$btnBrowse.Add_Click({
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dlg.Description = "اختر مجلد إصدار Fusion 360 (يحتوي على Fusion360.exe ومجلد StringTable)"
+    if ($script:CurrentRoot -and (Test-Path $script:CurrentRoot)) { $dlg.SelectedPath = $script:CurrentRoot }
+    if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        if (Test-Path (Join-Path $dlg.SelectedPath "StringTable\tr-TR")) {
+            $script:CurrentRoot = $dlg.SelectedPath
+            $txtPath.Text = $script:CurrentRoot
+            $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(120, 200, 255)
+            $statusLbl.Text = "الحالة: جاهز للتثبيت"
+            Refresh-InstallStatus
+        } else {
+            [System.Windows.Forms.MessageBox]::Show(
+                "المجلد المختار لا يحتوي على ملفات لغة Fusion 360 (StringTable\tr-TR).",
+                "مسار غير صالح",
+                [System.Windows.Forms.MessageBoxButtons]::OK,
+                [System.Windows.Forms.MessageBoxIcon]::Warning
+            ) | Out-Null
+        }
+    }
+})
+
+$btnOpenBackup.Add_Click({
+    $bk = if ($BackupBase) { $BackupBase } else { Join-Path $env:LOCALAPPDATA "Fusion360-Arabic\backups" }
+    if (-not (Test-Path $bk)) { New-Item -ItemType Directory -Force -Path $bk | Out-Null }
+    Start-Process explorer.exe $bk
+})
+
+function Check-RunningFusion {
+    $running = Get-Process -Name "Fusion360","AcCoreConsole" -ErrorAction SilentlyContinue
+    if ($running) {
+        $ans = [System.Windows.Forms.MessageBox]::Show(
+            "برنامج Fusion 360 قيد التشغيل حاليًا. يُفضَّل إغلاقه قبل التعديل لتجنب قفل الملفات. هل تريد إغلاقه الآن؟",
+            "Fusion 360 قيد التشغيل",
+            [System.Windows.Forms.MessageBoxButtons]::YesNo,
+            [System.Windows.Forms.MessageBoxIcon]::Warning,
+            [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
+            [System.Windows.Forms.MessageBoxOptions]::RightAlign -bor [System.Windows.Forms.MessageBoxOptions]::RtlReading
+        )
+        if ($ans -eq [System.Windows.Forms.DialogResult]::Yes) {
+            $running | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            return $true
+        }
+        return $false
+    }
+    return $true
+}
+
+$btnInstall.Add_Click({
+    if (-not $script:CurrentRoot) {
+        [System.Windows.Forms.MessageBox]::Show("يرجى تحديد مجلد Fusion 360 أولاً.", "تنبيه") | Out-Null
+        return
+    }
+    if (-not (Check-RunningFusion)) { return }
+    Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
+    $btnInstall.Enabled = $false
+    $btnUninstall.Enabled = $false
+    $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(120, 200, 255)
+    $statusLbl.Text = "جارٍ تطبيق حزمة اللغة العربية والمصطلحات المختارة..."
+    $form.Refresh()
+    $selectedMode = if ($radPro.Checked) { "pro" } else { "standard" }
+    try {
+        try {
+            $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked
+        } catch {
+            $errMsg = $_.Exception.Message
+            if ($errMsg -match "BACKUP_CORRUPT") {
+                $ask = [System.Windows.Forms.MessageBox]::Show(
+                    "ملف النسخ الاحتياطي أو السجل تالف أو غير مكتمل. هل تريد فرض إعادة التثبيت؟",
+                    "تأكيد التثبيت الإجباري",
+                    [System.Windows.Forms.MessageBoxButtons]::YesNo,
+                    [System.Windows.Forms.MessageBoxIcon]::Warning,
+                    [System.Windows.Forms.MessageBoxDefaultButton]::Button2,
+                    [System.Windows.Forms.MessageBoxOptions]::RightAlign -bor [System.Windows.Forms.MessageBoxOptions]::RtlReading
+                )
+                if ($ask -eq [System.Windows.Forms.DialogResult]::Yes) {
+                    $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseForce
+                } else {
+                    $statusLbl.Text = "تم إلغاء العملية."
+                    return
+                }
+            } elseif ($errMsg -match "FILE_LOCKED") {
+                throw "بعض ملفات Fusion 360 قيد الاستخدام حاليًا. أغلق البرنامج بالكامل وأعد المحاولة."
+            } else {
+                throw
+            }
+        }
+        $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(110, 230, 140)
+        $statusLbl.Text = "تم التثبيت بنجاح! افتح Fusion 360 للاستمتاع بالواجهة العربية."
+        Refresh-InstallStatus
+    } catch {
+        $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(255, 120, 120)
+        $statusLbl.Text = "حدث خطأ: " + $_.Exception.Message
+    } finally {
+        $btnInstall.Enabled = $true
+        $btnUninstall.Enabled = $true
+    }
+})
+
+$btnUninstall.Add_Click({
+    if (-not $script:CurrentRoot) {
+        [System.Windows.Forms.MessageBox]::Show("يرجى تحديد مجلد Fusion 360 أولاً.", "تنبيه") | Out-Null
+        return
+    }
+    if (-not (Check-RunningFusion)) { return }
+    $btnInstall.Enabled = $false
+    $btnUninstall.Enabled = $false
+    $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(120, 200, 255)
+    $statusLbl.Text = "جارٍ استعادة الملفات الأصلية..."
+    $form.Refresh()
+    try {
+        $jsonOut = Invoke-ApplyPack -Action "uninstall" -Root $script:CurrentRoot
+        $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(110, 230, 140)
+        $statusLbl.Text = "تمت استعادة الإعدادات والملفات الأصلية بنجاح."
+        Refresh-InstallStatus
+    } catch {
+        $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(255, 120, 120)
+        $statusLbl.Text = "حدث خطأ: " + $_.Exception.Message
+    } finally {
+        $btnInstall.Enabled = $true
+        $btnUninstall.Enabled = $true
+    }
+})
+
+if ($VerifyUiEvents) {
+    $form.StartPosition = "Manual"
+    $form.Location = New-Object System.Drawing.Point(-32000, -32000)
+    $form.ShowInTaskbar = $false
+    $form.Show()
+    [System.Windows.Forms.Application]::DoEvents()
+    $renderRow = $script:TermRows | Where-Object { $_.Term.id -eq "render" } | Select-Object -First 1
+    if (-not $renderRow) { throw "Missing render row in TermRows" }
+    $renderRow.Combo.SelectedIndex = 2
+    [System.Windows.Forms.Application]::DoEvents()
+    if (-not (Test-Path $PrefsJson)) { throw "PrefsJson not saved after ComboBox change" }
+    $saved = [System.IO.File]::ReadAllText($PrefsJson, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    if (-not $saved.render) { throw "render key missing in saved PrefsJson" }
+    $btnPresetWorkshop.PerformClick()
+    [System.Windows.Forms.Application]::DoEvents()
+    $btnPresetDefault.PerformClick()
+    [System.Windows.Forms.Application]::DoEvents()
+    $form.Close()
+    exit 0
+}
+
+if ($PreviewPng) {
+    if ($PreviewTab -ge 0 -and $PreviewTab -lt $tabs.TabPages.Count) {
+        $tabs.SelectedIndex = $PreviewTab
+    }
+    $form.StartPosition = "Manual"
+    $form.Location = New-Object System.Drawing.Point(-32000, -32000)
+    $form.ShowInTaskbar = $false
+    $form.Show()
+    [System.Windows.Forms.Application]::DoEvents()
+    $bmp = New-Object System.Drawing.Bitmap($form.Width, $form.Height)
+    $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
+    $bmp.Save($PreviewPng, [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp.Dispose()
+    $form.Close()
+    exit 0
+}
+
+if ($Uninstall) {
+    $form.Add_Shown({ $btnUninstall.PerformClick() })
+}
+
+[void]$form.ShowDialog()

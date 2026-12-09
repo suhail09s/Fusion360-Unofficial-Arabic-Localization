@@ -1,0 +1,21 @@
+# Build, cache & backups
+backup/
+backups/
+dist/
+__pycache__/
+*.pyc
+*.tmp
+translations_cache_ar.json
+src/terminology_catalog.json
+src/translations_ar.json
+
+# Proprietary Autodesk binaries & extracted resources (never commit)
+*.dll
+*.exe
+*.qm
+*.xml
+*.pak
+
+# Ignore stray root PNGs while keeping assets/
+*.png
+!assets/*.png
