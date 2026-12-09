@@ -313,6 +313,24 @@ def check_packaged_zip_e2e() -> None:
             )
             assert json.loads(r_rest.stdout.strip())["status"] == "restored"
 
+            if edition == "pro":
+                # Simulate future Fusion update where NaNeuCAM10.dll pattern changed & unknown new labels exist
+                (fix_root / "Applications/CAM360/NaNeuCAM10.dll").write_bytes(b"FUTURE-CHANGED-DLL")
+                r_fut = subprocess.run(
+                    [str(py_exe), str(extract_dir / "data/apply_pack.py"), "install", "--mode", "pro",
+                     "--fusion-root", str(fix_root), "--options-xml", str(opt_xml), "--backup-base", str(bak_base)],
+                    capture_output=True, text=True, check=True,
+                )
+                fut_res = json.loads(r_fut.stdout.strip())
+                assert fut_res["status"] == "installed" and fut_res["counts"]["dll_patched"] is False
+                assert "pattern_changed" in fut_res["dll_skip_reason"]
+                assert (fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes() == b"FUTURE-CHANGED-DLL"
+                subprocess.run(
+                    [str(py_exe), str(extract_dir / "data/apply_pack.py"), "--restore",
+                     "--fusion-root", str(fix_root), "--options-xml", str(opt_xml), "--backup-base", str(bak_base)],
+                    capture_output=True, text=True, check=True,
+                )
+
         print(f"[PASS] Packaged {edition} ZIP E2E fixture test passed (install, PreviewPng, UpdateIfChanged, corrupt-backup guard, Force, uninstall, --restore)")
 
 

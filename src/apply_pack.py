@@ -111,7 +111,9 @@ def _set_user_language(options_xml: Path, lang_code: str | None) -> str:
     opt_root = ET.fromstring(text)
     bs = opt_root.find("BootstrapOptionsGroup")
     if bs is None:
-        raise RuntimeError("BootstrapOptionsGroup not found in NMachineSpecificOptions.xml")
+        if lang_code is None:
+            return ""
+        bs = ET.SubElement(opt_root, "BootstrapOptionsGroup", {"SchemaVersion": "2"})
     el = bs.find("userLanguageOptionId")
     prev = el.attrib.get("Value", "") if el is not None else ""
     if lang_code is None:
@@ -239,6 +241,17 @@ def install_pack(
         return applier.apply(src, ar)
 
     counts = {"xml_labels": 0, "cam_messages": 0, "qm_entries": 0, "walkthrough": 0, "dll_patched": False}
+    dll_skip_reason = ""
+
+    # Pre-flight NaNeuCAM10.dll compatibility check before touching any Fusion files
+    if mode == "pro":
+        neucam_probe = root / "Applications/CAM360/NaNeuCAM10.dll"
+        if neucam_probe.exists():
+            bak_dll = bak_dir / "Applications/CAM360/NaNeuCAM10.dll"
+            probe_bytes = (bak_dll if bak_dll.exists() else neucam_probe).read_bytes()
+            hits = probe_bytes.count(NEUCAM_HU_PATTERN)
+            if hits != 1 and NEUCAM_EN_PATCH not in probe_bytes:
+                dll_skip_reason = f"pattern_changed_hits_{hits}"
 
     # 1. StringTable/<locale>/*.xml
     st_target = root / f"StringTable/{locale}"
@@ -280,15 +293,16 @@ def install_pack(
     # 2. CAM360 translations & NaNeuCAM10.dll (for pro mode)
     if mode == "pro":
         neucam = root / "Applications/CAM360/NaNeuCAM10.dll"
-        if neucam.exists():
+        if neucam.exists() and not dll_skip_reason:
             src_dll = prepare_target(neucam)
             dll_bytes = src_dll.read_bytes()
-            hits = dll_bytes.count(NEUCAM_HU_PATTERN)
-            if hits != 1:
-                raise RuntimeError(f"Dynamic pattern mismatch in NaNeuCAM10.dll (found {hits} matches; expected 1)")
-            _atomic_write_bytes(neucam, dll_bytes.replace(NEUCAM_HU_PATTERN, NEUCAM_EN_PATCH, 1))
-            finalize_target(neucam)
-            counts["dll_patched"] = True
+            if NEUCAM_EN_PATCH in neucam.read_bytes():
+                finalize_target(neucam)
+                counts["dll_patched"] = True
+            elif dll_bytes.count(NEUCAM_HU_PATTERN) == 1:
+                _atomic_write_bytes(neucam, dll_bytes.replace(NEUCAM_HU_PATTERN, NEUCAM_EN_PATCH, 1))
+                finalize_target(neucam)
+                counts["dll_patched"] = True
 
         cam_src = root / "Applications/CAM360/Data/Translations/turkish_tr.xml"
         # Use backup of turkish_tr.xml if present, or german_de.xml as clean template
@@ -440,6 +454,7 @@ def install_pack(
         "rtl": rtl,
         "prefs_sha256": prefs_hash,
         "custom_terms_count": len(prefs),
+        "dll_skip_reason": dll_skip_reason,
         "prev_user_language": prev_lang,
         "counts": counts,
         "files": manifest_files,
