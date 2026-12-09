@@ -251,6 +251,8 @@ EXACT_GLOSSARY: dict[str, str] = {
     "Press Pull": "سحب ودفع",
     "Fillet": "تدوير الحواف",
     "Rule Fillet": "تدوير حواف بالقاعدة",
+    "Rolling Ball": "كرة متدحرجة",
+    "Tangent Chain": "سلسلة مماسية",
     "Chamfer": "شطف",
     "Shell": "تفريغ جداري",
     "Draft": "ميل السحب",
