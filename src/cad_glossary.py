@@ -200,8 +200,19 @@ EXACT_GLOSSARY: dict[str, str] = {
     "Change Parameters": "تغيير المعاملات",
     "Parameters": "المعاملات",
     "Appearance": "المظهر",
+    "Fusion Appearances": "مظاهر Fusion",
+    "My Appearances": "مظاهري",
+    "Copy to My Appearances": "نسخ إلى مظاهري",
+    "Document Appearances": "مظاهر المستند",
+    "Appearance Library": "مكتبة المظاهر",
     "Physical Material": "المادة الفيزيائية",
+    "Document Materials": "مواد المستند",
+    "Library Materials": "مواد المكتبة",
+    "Material Library": "مكتبة المواد",
+    "Material Libraries": "مكتبات المواد",
     "Manage Materials": "إدارة المواد",
+    "Bodies/Components": "الأجسام / المكوّنات",
+    "Faces": "الوجوه",
     "Compute All": "إعادة حساب الكل",
     # Sketch & Constraints
     "Line": "خط",
@@ -524,12 +535,23 @@ def postprocess_arabic_cad(ar_text: str, en_text: str = "") -> str:
         (r"\bboss(es)?\b", r"\bميزة رئيسه\b", "ميزة النتوء"),
         (r"\bboss(es)?\b", r"\bرئيسه\b", "النتوء"),
         (r"\brestore defaults?\b", r"\bاستعد المبدئيات\b", "استعادة الافتراضيات"),
+        (r"\bfusion\b", r"\bالانصهار\b", "Fusion"),
+        (r"\bfusion\b", r"\bانصهار\b", "Fusion"),
+        (r"\b(?:body|bodies)\b", r"\bالهيئات\b", "الأجسام"),
+        (r"\b(?:body|bodies)\b", r"\bهيئات\b", "أجسام"),
+        (r"\b(?:body|bodies)\b", r"\bالهيئة\b", "الجسم"),
+        (r"\b(?:body|bodies)\b", r"\bهيئة\b", "جسم"),
+        (r"\bappearances?\b", r"\bظهوري\b", "مظاهري"),
+        (r"\bappearances?\b", r"\bوالظهور\b", "والمظاهر"),
     ]
     out = ar_text
     for when_en, pat, rep in scoped_rules:
         if when_en is not None and en_low and not re.search(when_en, en_low):
             continue
         out = re.sub(pat, rep, out)
+
+    # Remove accidental NMT doubled-word hallucinations (e.g. "وجوه وجوه" -> "وجوه")
+    out = re.sub(r"\b([\u0600-\u06FF]{2,})\s+\1\b", r"\1", out)
 
     # Thread (screw thread) vs CPU thread: only replace when 'thread' appears without multithread/cpu
     if en_low and re.search(r"\bthreads?\b", en_low) and not re.search(r"multi.?thread|worker|cpu", en_low):
