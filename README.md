@@ -12,8 +12,16 @@
 
 حزمة تعريب شاملة لواجهة **Autodesk Fusion 360** تغطي القوائم والأوامر (التصميم الصلب والسطحي والصفائح المعدنية والشبكات، التصنيع CAM360، الرسم الهندسي Drawing، الإلكترونيات EAGLE، محرر المواد، الوحدات، والتفضيلات) بنسبة تغطية تفوق **95%–99%** من عناصر الواجهة المكتبية، مع تبويب مخصص لاختيار **المصطلحات الشائعة** حسب أسلوبك (تقني فصيح أو مصطلحات الورش الدارجة).
 
+![واجهة التصميم مع مجسم ثلاثي الأبعاد](assets/fusion_design_3d.png)
+![نافذة البثق (Extrude)](assets/fusion_extrude_dialog.png)
+![نافذة المظهر والمواد (Appearance)](assets/fusion_appearance_dialog.png)
 ![التثبيت والإعدادات](assets/installer_tab0.png)
 ![المصطلحات الشائعة](assets/installer_tab1.png)
+
+> [!NOTE]
+> **ملاحظة حول النصوص السحابية / Note on Cloud-Fetched Text:**  
+> بعض النصوص المحدودة داخل Fusion 360 لا تُخزَّن محليًا على جهازك بل تُجلب مباشرةً عبر الإنترنت من خوادم Autodesk (مثل محتوى تبويب Home، والمساعد Autodesk Assistant، وبعض إشعارات/لوحات البيانات السحابية)، ولذلك لا يمكن تعريبها محليًا. تبقى هذه النصوص محدودة جدًا (تظهر بالإنجليزية في نسخة **Pro** أو بالتركية في نسخة **Standard**) ولا تؤثر إطلاقًا على تجربة التصميم أو التصنيع أو الاستخدام اليومي.  
+> *A small number of strings in Fusion 360 are not stored locally and are fetched directly from Autodesk's servers over the internet (such as Home feed panels, Autodesk Assistant, announcement banners, and cloud Data Panel hubs), so they cannot be localized locally. This remaining portion is minimal (falling back to English in **Pro** or Turkish in **Standard**) and does not affect the core CAD/CAM experience.*
 
 ---
 
@@ -38,6 +46,11 @@
 ---
 
 ## التثبيت / Installation
+
+### روابط التحميل المباشر (الإصدار `v1.0.0`) / Direct Download Links
+- **[تحميل النسخة المعدّلة Pro (موصى بها) — `Fusion360-Arabic-Pro.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/download/v1.0.0/Fusion360-Arabic-Pro.zip)**
+- **[تحميل النسخة القياسية Standard — `Fusion360-Arabic-Standard.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/download/v1.0.0/Fusion360-Arabic-Standard.zip)**
+- [صفحة جميع الإصدارات / Latest Releases](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest)
 
 ### للمستخدمين (عبر Releases) — العربية
 1. حمّل وفك ضغط **`Fusion360-Arabic-Pro.zip`** (أو **`Fusion360-Arabic-Standard.zip`**) من صفحة **Releases** في مجلد مستقل (لا تشغّل الملفات من داخل الضغط مباشرة).
