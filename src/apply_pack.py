@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 if not (HERE / "terminology.py").exists() and (HERE.parent / "terminology.py").exists():
     sys.path.insert(0, str(HERE.parent))
 
-from cad_glossary import validate_specifiers
+from cad_glossary import protect_bidi_ltr_tokens, validate_specifiers
 from home_tab_i18n import find_home_tab_bundle, patch_home_tab_bytes
 from qm_codec import rewrite_qm
 from terminology import TerminologyApplier, load_prefs
@@ -130,6 +130,32 @@ def _set_user_language(options_xml: Path, lang_code: str | None) -> str:
     return prev
 
 
+def _preflight_disk_and_perms(root: Path, backup_base: Path, bak_dir: Path) -> None:
+    """Verify write permissions and free disk space before creating backups or patching."""
+    try:
+        backup_base.mkdir(parents=True, exist_ok=True)
+        probe_bak = backup_base / ".write_probe.tmp"
+        probe_bak.write_bytes(b"ok")
+        probe_bak.unlink(missing_ok=True)
+    except PermissionError as exc:
+        raise RuntimeError(f"WRITE_PERMISSION_DENIED: لا توجد صلاحية للكتابة في مجلد النسخ الاحتياطي: {backup_base}") from exc
+
+    try:
+        probe_root = (root / "StringTable") if (root / "StringTable").exists() else root
+        probe_file = probe_root / ".write_probe.tmp"
+        probe_file.write_bytes(b"ok")
+        probe_file.unlink(missing_ok=True)
+    except PermissionError as exc:
+        raise RuntimeError(f"WRITE_PERMISSION_DENIED: لا توجد صلاحية للكتابة في مجلد Fusion 360: {root}") from exc
+
+    min_bytes = 30 * 1024 * 1024 if (bak_dir / "manifest.json").exists() else 150 * 1024 * 1024
+    free_bytes = shutil.disk_usage(backup_base).free
+    if free_bytes < min_bytes:
+        free_mb = free_bytes // (1024 * 1024)
+        need_mb = min_bytes // (1024 * 1024)
+        raise RuntimeError(f"LOW_DISK_SPACE: المساحة الحرة غير كافية ({free_mb} MB متاح، المطلوب {need_mb} MB على الأقل).")
+
+
 def install_pack(
     fusion_root: str | None = None,
     options_xml_path: str | None = None,
@@ -154,6 +180,7 @@ def install_pack(
     backup_base = get_backup_base(backup_base_path)
     bak_dir = backup_base / root.name
     manifest_path = bak_dir / "manifest.json"
+    _preflight_disk_and_perms(root, backup_base, bak_dir)
 
     exe_path = root / "Fusion360.exe"
     exe_sha = sha256_file(exe_path) if exe_path.exists() else ""
@@ -241,7 +268,7 @@ def install_pack(
             return src
         if not validate_specifiers(src, ar):
             return src
-        return applier.apply(src, ar)
+        return protect_bidi_ltr_tokens(applier.apply(src, ar))
 
     counts = {"xml_labels": 0, "cam_messages": 0, "qm_entries": 0, "walkthrough": 0, "home_tab": 0, "dll_patched": False}
     dll_skip_reason = ""
@@ -447,12 +474,13 @@ def install_pack(
     if options_xml.exists():
         _set_user_language(options_xml, locale)
 
-    # 7. Optional Home Tab JS locale JSON patching (Pro mode)
-    if mode == "pro" and home_tab:
+    # 7. Optional Home Tab JS locale JSON patching (Standard: tr, Pro: en)
+    if home_tab:
         ht_js = find_home_tab_bundle(root)
         if ht_js is not None:
             src_ht = prepare_target(ht_js)
-            patched_ht, ht_cnt = patch_home_tab_bytes(src_ht.read_bytes())
+            target_loc = "en" if mode == "pro" else "tr"
+            patched_ht, ht_cnt = patch_home_tab_bytes(src_ht.read_bytes(), target_locale=target_loc)
             if ht_cnt > 0:
                 _atomic_write_bytes(ht_js, patched_ht)
                 finalize_target(ht_js)
@@ -489,6 +517,7 @@ def uninstall_pack(
     backup_base = get_backup_base(backup_base_path)
     bak_dir = backup_base / root.name
     manifest_path = bak_dir / "manifest.json"
+    _preflight_disk_and_perms(root, backup_base, bak_dir)
 
     restored = 0
     if manifest_path.exists():

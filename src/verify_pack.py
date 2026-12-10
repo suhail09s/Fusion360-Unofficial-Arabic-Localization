@@ -175,6 +175,7 @@ def _build_fixture(td_path: Path, live_root: Path) -> Path:
     ht_payload = (
         ("/*p*/" * 205000)
         + 'e.exports=JSON.parse(\'{"text":{"greeting.title.returning":"Hi {userName}","topSection.sectionTitle":"Start working"}}\');'
+        + 't.exports=JSON.parse(\'{"text":{"greeting.title.returning":"Merhaba {userName}","topSection.sectionTitle":"Çalışmaya başla"}}\');'
     )
     (fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").write_text(ht_payload, encoding="utf-8")
     return fix_root
@@ -249,9 +250,8 @@ def check_packaged_zip_e2e() -> None:
                 "-OptionsXml", str(opt_xml),
                 "-BackupBase", str(bak_base),
                 "-PrefsJson", str(prefs_file),
+                "-HomeTab",
             ]
-            if edition == "pro":
-                cmd_install.append("-HomeTab")
             r1 = subprocess.run(cmd_install, capture_output=True, text=True)
             assert r1.returncode == 0, f"{edition} install failed ({r1.returncode}):\nSTDOUT:\n{r1.stdout}\nSTDERR:\n{r1.stderr}"
             res1 = json.loads(r1.stdout.strip().splitlines()[-1])
@@ -264,7 +264,9 @@ def check_packaged_zip_e2e() -> None:
                 assert by_cn["NewBtn"] == "مطابقة سمة النظام", by_cn
                 assert by_cn["ExtraNew"] == "استعادة الافتراضيات", by_cn
                 assert sha256_bytes((fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()) == orig_dll_sha
-                assert sha256_bytes((fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_bytes()) == orig_ht_sha
+                ht_txt = (fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_text(encoding="utf-8")
+                assert "ابدأ العمل" in ht_txt and "مرحبًا {userName}" in ht_txt, "Standard Home Tab tr block not patched"
+                assert "Start working" in ht_txt and "Çalışmaya başla" not in ht_txt, "Standard touched wrong Home Tab locale"
             else:
                 parsed = ET.parse(fix_root / "StringTable/en-US/Test10.xml")
                 by_cn = {lb.attrib["commandName"]: lb.attrib["translation"] for lb in parsed.findall(".//label")}
@@ -272,7 +274,8 @@ def check_packaged_zip_e2e() -> None:
                 assert NEUCAM_EN_PATCH in (fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()
                 assert (fix_root / "Applications/CAM360/Data/Translations/english_en.xml").exists()
                 ht_txt = (fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_text(encoding="utf-8")
-                assert "ابدأ العمل" in ht_txt and "مرحبًا {userName}" in ht_txt, "Home Tab JS not patched"
+                assert "ابدأ العمل" in ht_txt and "مرحبًا {userName}" in ht_txt, "Pro Home Tab JS not patched"
+                assert "Çalışmaya başla" in ht_txt and "Start working" not in ht_txt, "Pro touched wrong Home Tab locale"
 
             r2 = subprocess.run(cmd_install + ["-UpdateIfChanged"], capture_output=True, text=True, check=True)
             res2 = json.loads(r2.stdout.strip().splitlines()[-1])
@@ -347,8 +350,33 @@ def check_packaged_zip_e2e() -> None:
         print(f"[PASS] Packaged {edition} ZIP E2E fixture test passed (install, PreviewPng, UpdateIfChanged, corrupt-backup guard, Force, uninstall, --restore)")
 
 
+def check_bidi_and_checksums() -> None:
+    from cad_glossary import protect_bidi_ltr_tokens
+    sample = "حفظ ملف .f3d عبر Ctrl+S بسرعة"
+    protected = protect_bidi_ltr_tokens(sample)
+    assert "\u200E.f3d\u200E" in protected and "\u200ECtrl+S\u200E" in protected, repr(protected)
+    assert protect_bidi_ltr_tokens("Plain English .f3d Ctrl+S") == "Plain English .f3d Ctrl+S"
+    sums_path = WORKSPACE / "dist/SHA256SUMS.txt"
+    assert sums_path.exists(), f"Missing {sums_path}"
+    sums_txt = sums_path.read_text(encoding="utf-8")
+    for zp in ZIP_PATHS.values():
+        digest = sha256_bytes(zp.read_bytes())
+        assert f"{digest}  {zp.name}" in sums_txt, f"Checksum mismatch for {zp.name}"
+    print("[PASS] BiDi LTR token protection and dist/SHA256SUMS.txt verified")
+
+
 if __name__ == "__main__":
-    check_live_fusion()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ci", action="store_true", help="Run CI-safe checks without requiring local Fusion 360")
+    args = ap.parse_args()
+    if args.ci:
+        check_zip_and_bat_format()
+        check_bidi_and_checksums()
+        print("\nALL CI VERIFICATION GATES PASSED.")
+    else:
+        check_live_fusion()
+        check_bidi_and_checksums()
     check_zip_and_bat_format()
     check_packaged_zip_e2e()
     print("\nALL VERIFICATION GATES PASSED.")

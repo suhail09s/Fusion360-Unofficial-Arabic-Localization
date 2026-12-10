@@ -622,6 +622,27 @@ def validate_specifiers(src: str, dst: str) -> bool:
     return True
 
 
+_ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
+_BIDI_LTR_RE = re.compile(
+    r"(?<!\u200E)(?<![A-Za-z0-9_])("
+    r"(?:Ctrl|Alt|Shift|Cmd)\+(?:[A-Za-z0-9]+(?:\+[A-Za-z0-9]+)*)"
+    r"|\.(?:f3d|f3z|step|stp|iges|igs|stl|obj|3mf|dxf|dwg|svg|csv|json|xml|png|jpg)"
+    r")(?![A-Za-z0-9_])(?!\u200E)",
+    re.IGNORECASE,
+)
+
+
+def protect_bidi_ltr_tokens(ar_text: str) -> str:
+    """Wrap mixed LTR shortcuts and file extensions with LRM inside Arabic strings."""
+    if not ar_text or not _ARABIC_CHAR_RE.search(ar_text):
+        return ar_text
+    # Avoid touching HTML attributes/tags by splitting on <...>
+    parts = re.split(r"(<[^>]+>)", ar_text)
+    for idx in range(0, len(parts), 2):
+        parts[idx] = _BIDI_LTR_RE.sub(lambda m: f"\u200E{m.group(1)}\u200E", parts[idx])
+    return "".join(parts)
+
+
 def postprocess_arabic_cad(ar_text: str, en_text: str = "") -> str:
     """Fix recurring NMT domain mistakes using context-scoped (when_en) rules."""
     en_low = en_text.lower()
@@ -679,4 +700,4 @@ def postprocess_arabic_cad(ar_text: str, en_text: str = "") -> str:
     if en_low and re.search(r"\bthreads?\b", en_low) and not re.search(r"multi.?thread|worker|cpu", en_low):
         out = re.sub(r"\bخيط\b", "لولب", out)
         out = re.sub(r"\bخيوط\b", "لولب", out)
-    return out
+    return protect_bidi_ltr_tokens(out)

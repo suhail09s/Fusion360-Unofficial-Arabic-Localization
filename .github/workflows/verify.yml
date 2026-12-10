@@ -1,0 +1,26 @@
+name: Verify Release Packaging & Hygiene
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build release ZIPs from hashed dictionary
+        run: python src/package_release.py
+
+      - name: Run CI verification gates (ZIP layout, .bat CRLF/ASCII, .ps1 BOM, BiDi, checksums)
+        run: python src/verify_pack.py --ci
+
+      - name: Verify WinForms installer UI events offscreen
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File src/installer.ps1 -VerifyUiEvents

@@ -20,8 +20,8 @@
 
 > [!NOTE]
 > **ملاحظة حول النصوص السحابية / Note on Cloud-Fetched Text:**  
-> بعض النصوص المحدودة داخل Fusion 360 لا تُخزَّن محليًا على جهازك بل تُجلب مباشرةً عبر الإنترنت من خوادم Autodesk (مثل محتوى تبويب Home، والمساعد Autodesk Assistant، وبعض إشعارات/لوحات البيانات السحابية)، ولذلك لا يمكن تعريبها محليًا. تبقى هذه النصوص محدودة جدًا (تظهر بالإنجليزية في نسخة **Pro** أو بالتركية في نسخة **Standard**) ولا تؤثر إطلاقًا على تجربة التصميم أو التصنيع أو الاستخدام اليومي.  
-> *A small number of strings in Fusion 360 are not stored locally and are fetched directly from Autodesk's servers over the internet (such as Home feed panels, Autodesk Assistant, announcement banners, and cloud Data Panel hubs), so they cannot be localized locally. This remaining portion is minimal (falling back to English in **Pro** or Turkish in **Standard**) and does not affect the core CAD/CAM experience.*
+> بعض النصوص داخل Fusion 360 تُجلب مباشرةً عبر الإنترنت من خوادم Autodesk (مثل لوحة **Home Tab** الداخلية عند الاتصال بالإنترنت، والمساعد Autodesk Assistant، وإشعارات السحابة)، ولذلك تبقى هذه النصوص بالإنجليزية في نسخة **Pro** (أو بالتركية في نسخة **Standard**). أمّا القوائم الجانبية في الصفحة الرئيسية (`فتح...`، `جديد...`، `بلدي فيوجن`، `مشاريعنا`، `عينات`، `آخر فتح`) فمُعرَّبة بالكامل، كما يُعرَّب قاموس صفحة البداية المحلي (`102` نص في `FusionCDEHostApps\fusion-home-tab\*.js`) كحزمة محلية احتياطية لحالات عدم الاتصال، في نسختي **Standard** و**Pro** مع خيار لإلغاء التفعيل من المثبّت.  
+> *Some UI surfaces in Fusion 360 are fetched dynamically from Autodesk's servers when online (such as the inner **Home Tab** WebView, Autodesk Assistant, and cloud notifications) and therefore remain in English (**Pro**) or Turkish (**Standard**). Native host elements on Home (`Open...`, `New...`, `My Fusion`, `Our Projects`, `Samples`, `Last Opened`) are localized in Arabic, and the local offline Home Tab bundle (`102` keys in `FusionCDEHostApps\fusion-home-tab\*.js`) is also localized by default in both **Standard** and **Pro** (with an opt-out checkbox).*
 
 ---
 
@@ -30,6 +30,7 @@
 | الميزة / Feature | النسخة القياسية (**Standard**) | النسخة المعدّلة (**Pro — موصى بها**) |
 | :--- | :--- | :--- |
 | تعريب القوائم وأوامر التصميم والتصنيع | كامل | كامل |
+| تعريب صفحة البداية المحلية (**Home Tab — 102 نص لوضع عدم الاتصال**) | **مفعّل افتراضيًا** (مع خيار الإيقاف) | **مفعّل افتراضيًا** (مع خيار الإيقاف) |
 | تعديل ملفات البرنامج (`.dll`) | لا يُعدِّل أي ملف تنفيذي أو مكتبة | تعديل ديناميكي محلي وحيد في `NaNeuCAM10.dll` |
 | التوافق مع Smart App Control | متوافق 100% | قد يتطلب السماح للـ DLL المعدّل محليًا |
 | النصوص السحابية و ViewCube والمساعد | تظهر باللغة التركية | تظهر **بالإنجليزية** بدل التركية |
@@ -40,8 +41,10 @@
 
 - **كشف تلقائي لمسار التثبيت / Dynamic Path Detection:** يتعرف تلقائيًا على أحدث إصدار من Fusion 360 داخل `%LOCALAPPDATA%\Autodesk\webdeploy\production\` مع خيار التحديد اليدوي.
 - **نسخ احتياطي واستعادة بضغطة زر / Automatic Backup & One-Click Restore:** يحفظ نسخة أصلية مع التحقق عبر SHA-256 في `%LOCALAPPDATA%\Fusion360-Arabic\backups\<build>\manifest.json` وتستعيد الإعدادات والأصل بالكامل عبر `Uninstall-Arabic.bat` أو `--restore`.
-- **تخصيص المصطلحات الشائعة / Custom Terminology Tab:** 38 مصطلحًا هندسيًا شائعًا (مثل *Sketch*, *Extrude*, *Fillet*, *Toolpath*, *Thread*, *PCB*) مع استبدال مقيد بالسياق (`when_en`) يحمي المتغيرات وعلامات التنسيق.
-- **آمنة للتحديثات وشفافة بالكامل / Update-Resilient & Source-First:** شيفرة مصدرية مقروءة 100% (`.py` و `.ps1` و `.bat`) بدون أي ملفات `.exe` مجمّعة لتجنب إنذارات الحماية الكاذبة.
+- **تخصيص المصطلحات الشائعة ومشاركتها / Custom Terminology Tab & Export/Import:** 38 مصطلحًا هندسيًا شائعًا (مثل *Sketch*, *Extrude*, *Fillet*, *Toolpath*, *Thread*, *PCB*) مع بحث فوري وأنماط جاهزة وإمكانية **تصدير/استيراد** ملف المصطلحات JSON لمشاركته بين الفرق والورش.
+- **حماية النصوص المختلطة (BiDi) وفحص التثبيت / BiDi Protection & Pre-flight Checks:** عزل اختصارات لوحة المفاتيح (`Ctrl+S`) وامتدادات الملفات (`.f3d`, `.step`) بعلامة LRM لمنع انقلابها، مع فحص مساحة القرص وصلاحيات الكتابة وإغلاق Fusion تلقائيًا قبل التعديل.
+- **إعادة التطبيق التلقائي بعد التحديثات / Optional Auto-Reapply Task:** خيار في المثبّت لإنشاء مهمة مجدولة عند تسجيل الدخول تتحقق من تحديثات Fusion وتعيد تطبيق التعريب تلقائيًا (`--update-if-changed`).
+- **آمنة للتحديثات وشفافة بالكامل / Update-Resilient & Source-First:** شيفرة مصدرية مقروءة 100% (`.py` و `.ps1` و `.bat`) بدون أي ملفات `.exe` مجمّعة، مع ملف بصمات التحقق `SHA256SUMS.txt` واختبارات GitHub Actions.
 
 ---
 
@@ -50,6 +53,7 @@
 ### روابط التحميل المباشر (أحدث إصدار) / Direct Download Links
 - **[تحميل النسخة المعدّلة Pro (موصى بها) — `Fusion360-Arabic-Pro.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/Fusion360-Arabic-Pro.zip)**
 - **[تحميل النسخة القياسية Standard — `Fusion360-Arabic-Standard.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/Fusion360-Arabic-Standard.zip)**
+- **[بصمات التحقق `SHA256SUMS.txt`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/SHA256SUMS.txt)**
 - [صفحة جميع الإصدارات / Latest Releases](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest)
 
 ### للمستخدمين (عبر Releases) — العربية

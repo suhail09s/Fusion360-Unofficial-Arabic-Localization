@@ -70,7 +70,7 @@ function Invoke-ApplyPack {
     if ($PrefsJson -and $Action -eq "install") { $argsList += @("--prefs-json", $PrefsJson) }
     if ($UseRtl) { $argsList += "--rtl" }
     if ($UseForce) { $argsList += "--force" }
-    if ($UseHomeTab -and $UseMode -eq "pro") { $argsList += "--home-tab" }
+    if ($UseHomeTab) { $argsList += "--home-tab" }
     if ($UpdateIfChanged) { $argsList += "--update-if-changed" }
 
     $env:PYTHONPATH = if (Test-Path (Join-Path $DataDir "terminology.py")) { $DataDir } else { $RepoRoot }
@@ -155,7 +155,7 @@ if ($Silent) {
     if ($Uninstall) {
         $res = Invoke-ApplyPack -Action "uninstall" -Root $root
     } else {
-        $res = Invoke-ApplyPack -Action "install" -Root $root -UseMode $Mode -UseRtl:$Rtl -UseForce:$Force -UseHomeTab:($HomeTab -and $Mode -eq "pro")
+        $res = Invoke-ApplyPack -Action "install" -Root $root -UseMode $Mode -UseRtl:$Rtl -UseForce:$Force -UseHomeTab:$HomeTab
     }
     Write-Output $res
     exit 0
@@ -290,69 +290,82 @@ $grpMode.Controls.Add($lblProNote)
 
 $chkRtl = New-Object System.Windows.Forms.CheckBox
 $chkRtl.Text = "تفعيل عكس اتجاه النوافذ بالكامل (RTL) — تجريبي"
-$chkRtl.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$chkRtl.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $chkRtl.Location = New-Object System.Drawing.Point(18, 282)
-$chkRtl.Size = New-Object System.Drawing.Size(580, 28)
+$chkRtl.Size = New-Object System.Drawing.Size(580, 24)
 $chkRtl.Checked = $Rtl
 $tabInstall.Controls.Add($chkRtl)
 
 $chkHomeTab = New-Object System.Windows.Forms.CheckBox
-$chkHomeTab.Text = "تعريب صفحة البداية المحلية (Home Tab) — اختياري لنسخة Pro"
+$chkHomeTab.Text = "تعريب صفحة البداية المحلية (Home Tab) — اختياري"
 $chkHomeTab.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
-$chkHomeTab.Location = New-Object System.Drawing.Point(18, 310)
-$chkHomeTab.Size = New-Object System.Drawing.Size(580, 26)
-$chkHomeTab.Checked = ($Mode -eq "pro")
-$chkHomeTab.Enabled = ($Mode -eq "pro")
+$chkHomeTab.Location = New-Object System.Drawing.Point(18, 307)
+$chkHomeTab.Size = New-Object System.Drawing.Size(580, 24)
+$chkHomeTab.Checked = $true
 $tabInstall.Controls.Add($chkHomeTab)
 
-$radPro.Add_CheckedChanged({
-    $chkHomeTab.Enabled = $radPro.Checked
-    if ($radPro.Checked -and -not $chkHomeTab.Checked) { $chkHomeTab.Checked = $true }
-})
+$chkAutoUpdate = New-Object System.Windows.Forms.CheckBox
+$chkAutoUpdate.Text = "إعادة تطبيق التعريب تلقائيًا عند تسجيل الدخول بعد تحديثات Fusion"
+$chkAutoUpdate.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$chkAutoUpdate.Location = New-Object System.Drawing.Point(18, 332)
+$chkAutoUpdate.Size = New-Object System.Drawing.Size(580, 24)
+$chkAutoUpdate.Checked = $false
+$tabInstall.Controls.Add($chkAutoUpdate)
 
 $lblTermsSummary = New-Object System.Windows.Forms.Label
-$lblTermsSummary.Location = New-Object System.Drawing.Point(18, 340)
-$lblTermsSummary.Size = New-Object System.Drawing.Size(592, 22)
-$lblTermsSummary.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$lblTermsSummary.Location = New-Object System.Drawing.Point(18, 358)
+$lblTermsSummary.Size = New-Object System.Drawing.Size(592, 20)
+$lblTermsSummary.Font = New-Object System.Drawing.Font("Segoe UI", 9)
 $lblTermsSummary.ForeColor = $fgSub
 $tabInstall.Controls.Add($lblTermsSummary)
 
 $statusLbl = New-Object System.Windows.Forms.Label
 $statusLbl.Text = if ($script:CurrentRoot) { "الحالة: جاهز للتثبيت" } else { "تنبيه: يرجى تحديد مجلد Fusion 360 أولاً ثم المتابعة." }
-$statusLbl.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$statusLbl.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $statusLbl.ForeColor = if ($script:CurrentRoot) { [System.Drawing.Color]::FromArgb(120, 200, 255) } else { [System.Drawing.Color]::FromArgb(255, 200, 110) }
-$statusLbl.Location = New-Object System.Drawing.Point(18, 366)
-$statusLbl.Size = New-Object System.Drawing.Size(592, 40)
+$statusLbl.Location = New-Object System.Drawing.Point(18, 380)
+$statusLbl.Size = New-Object System.Drawing.Size(592, 30)
 $tabInstall.Controls.Add($statusLbl)
 
 $btnInstall = New-Object System.Windows.Forms.Button
 $btnInstall.Text = "تثبيت / تحديث التعريب"
-$btnInstall.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
+$btnInstall.Font = New-Object System.Drawing.Font("Segoe UI", 10.5, [System.Drawing.FontStyle]::Bold)
 $btnInstall.BackColor = $accent
 $btnInstall.ForeColor = [System.Drawing.Color]::White
 $btnInstall.FlatStyle = "Flat"
-$btnInstall.Location = New-Object System.Drawing.Point(18, 412)
-$btnInstall.Size = New-Object System.Drawing.Size(240, 44)
+$btnInstall.Location = New-Object System.Drawing.Point(18, 414)
+$btnInstall.Size = New-Object System.Drawing.Size(192, 42)
 $tabInstall.Controls.Add($btnInstall)
 
 $btnUninstall = New-Object System.Windows.Forms.Button
 $btnUninstall.Text = "إزالة التعريب واستعادة الأصل"
-$btnUninstall.Font = New-Object System.Drawing.Font("Segoe UI", 10.5)
+$btnUninstall.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $btnUninstall.BackColor = [System.Drawing.Color]::FromArgb(55, 59, 68)
 $btnUninstall.ForeColor = [System.Drawing.Color]::White
 $btnUninstall.FlatStyle = "Flat"
-$btnUninstall.Location = New-Object System.Drawing.Point(270, 412)
-$btnUninstall.Size = New-Object System.Drawing.Size(220, 44)
+$btnUninstall.Location = New-Object System.Drawing.Point(216, 414)
+$btnUninstall.Size = New-Object System.Drawing.Size(182, 42)
 $tabInstall.Controls.Add($btnUninstall)
 
+$btnLaunchFusion = New-Object System.Windows.Forms.Button
+$btnLaunchFusion.Text = "تشغيل Fusion"
+$btnLaunchFusion.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$btnLaunchFusion.BackColor = [System.Drawing.Color]::FromArgb(35, 86, 75)
+$btnLaunchFusion.ForeColor = [System.Drawing.Color]::White
+$btnLaunchFusion.FlatStyle = "Flat"
+$btnLaunchFusion.Location = New-Object System.Drawing.Point(404, 414)
+$btnLaunchFusion.Size = New-Object System.Drawing.Size(96, 42)
+$btnLaunchFusion.Enabled = [bool]$script:CurrentRoot
+$tabInstall.Controls.Add($btnLaunchFusion)
+
 $btnOpenBackup = New-Object System.Windows.Forms.Button
-$btnOpenBackup.Text = "مجلد النسخ"
-$btnOpenBackup.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$btnOpenBackup.Text = "نسخ إحتياطية"
+$btnOpenBackup.Font = New-Object System.Drawing.Font("Segoe UI", 9)
 $btnOpenBackup.BackColor = [System.Drawing.Color]::FromArgb(45, 49, 58)
 $btnOpenBackup.ForeColor = $fgSub
 $btnOpenBackup.FlatStyle = "Flat"
-$btnOpenBackup.Location = New-Object System.Drawing.Point(500, 412)
-$btnOpenBackup.Size = New-Object System.Drawing.Size(110, 44)
+$btnOpenBackup.Location = New-Object System.Drawing.Point(506, 414)
+$btnOpenBackup.Size = New-Object System.Drawing.Size(104, 42)
 $tabInstall.Controls.Add($btnOpenBackup)
 
 # ======================== TAB 2: المصطلحات الشائعة ========================
@@ -421,13 +434,33 @@ $btnPresetWorkshop.BackColor = [System.Drawing.Color]::FromArgb(35, 86, 75)
 $btnPresetWorkshop.ForeColor = [System.Drawing.Color]::White
 $btnPresetWorkshop.FlatStyle = "Flat"
 $btnPresetWorkshop.Location = New-Object System.Drawing.Point(14, 72)
-$btnPresetWorkshop.Size = New-Object System.Drawing.Size(270, 28)
+$btnPresetWorkshop.Size = New-Object System.Drawing.Size(248, 28)
 $tabTerms.Controls.Add($btnPresetWorkshop)
 
+$btnExportTerms = New-Object System.Windows.Forms.Button
+$btnExportTerms.Text = "تصدير..."
+$btnExportTerms.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+$btnExportTerms.BackColor = [System.Drawing.Color]::FromArgb(48, 53, 64)
+$btnExportTerms.ForeColor = $fgMain
+$btnExportTerms.FlatStyle = "Flat"
+$btnExportTerms.Location = New-Object System.Drawing.Point(268, 72)
+$btnExportTerms.Size = New-Object System.Drawing.Size(68, 28)
+$tabTerms.Controls.Add($btnExportTerms)
+
+$btnImportTerms = New-Object System.Windows.Forms.Button
+$btnImportTerms.Text = "استيراد..."
+$btnImportTerms.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+$btnImportTerms.BackColor = [System.Drawing.Color]::FromArgb(48, 53, 64)
+$btnImportTerms.ForeColor = $fgMain
+$btnImportTerms.FlatStyle = "Flat"
+$btnImportTerms.Location = New-Object System.Drawing.Point(342, 72)
+$btnImportTerms.Size = New-Object System.Drawing.Size(68, 28)
+$tabTerms.Controls.Add($btnImportTerms)
+
 $lblTermModCount = New-Object System.Windows.Forms.Label
-$lblTermModCount.Location = New-Object System.Drawing.Point(296, 76)
-$lblTermModCount.Size = New-Object System.Drawing.Size(316, 22)
-$lblTermModCount.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$lblTermModCount.Location = New-Object System.Drawing.Point(416, 76)
+$lblTermModCount.Size = New-Object System.Drawing.Size(196, 22)
+$lblTermModCount.Font = New-Object System.Drawing.Font("Segoe UI", 9)
 $lblTermModCount.ForeColor = [System.Drawing.Color]::FromArgb(140, 215, 175)
 $tabTerms.Controls.Add($lblTermModCount)
 
@@ -590,6 +623,46 @@ $btnPresetDefault.Add_Click({
     }
 })
 
+$btnExportTerms.Add_Click({
+    Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
+    $sfd = New-Object System.Windows.Forms.SaveFileDialog
+    $sfd.Filter = "JSON Files (*.json)|*.json"
+    $sfd.FileName = "fusion360-arabic-terminology.json"
+    if ($sfd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        Copy-Item -Path $PrefsJson -Destination $sfd.FileName -Force
+        [System.Windows.Forms.MessageBox]::Show("تم تصدير ملف المصطلحات بنجاح.", "تصدير") | Out-Null
+    }
+})
+
+$btnImportTerms.Add_Click({
+    $ofd = New-Object System.Windows.Forms.OpenFileDialog
+    $ofd.Filter = "JSON Files (*.json)|*.json"
+    if ($ofd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        try {
+            $raw = [System.IO.File]::ReadAllText($ofd.FileName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            $script:SuppressTermEvents = $true
+            $script:UserPrefs.Clear()
+            foreach ($p in $raw.PSObject.Properties) {
+                $script:UserPrefs[$p.Name] = [string]$p.Value
+            }
+            foreach ($item in $script:TermRows) {
+                $tid = $item.Term.id
+                $val = if ($script:UserPrefs.ContainsKey($tid)) { $script:UserPrefs[$tid] } else { [string]$item.Term.default }
+                $idx = $item.Combo.Items.IndexOf($val)
+                $item.Combo.SelectedIndex = if ($idx -ge 0) { $idx } else { 0 }
+                $item.Panel.BackColor = if ($val -ne $item.Term.default) { $bgRowMod } else { $bgRow }
+            }
+            Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
+            Update-TermSummary
+            [System.Windows.Forms.MessageBox]::Show("تم استيراد ملف المصطلحات بنجاح.", "استيراد") | Out-Null
+        } catch {
+            [System.Windows.Forms.MessageBox]::Show("تعذر قراءة ملف JSON المختار.", "خطأ") | Out-Null
+        } finally {
+            $script:SuppressTermEvents = $false
+        }
+    }
+})
+
 $btnPresetWorkshop.Add_Click({
     $script:SuppressTermEvents = $true
     try {
@@ -610,6 +683,46 @@ $btnPresetWorkshop.Add_Click({
         Update-TermSummary
     } finally {
         $script:SuppressTermEvents = $false
+    }
+})
+
+$btnExportTerms.Add_Click({
+    Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
+    $sfd = New-Object System.Windows.Forms.SaveFileDialog
+    $sfd.Filter = "JSON Files (*.json)|*.json"
+    $sfd.FileName = "fusion360-arabic-terminology.json"
+    if ($sfd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        Copy-Item -Path $PrefsJson -Destination $sfd.FileName -Force
+        [System.Windows.Forms.MessageBox]::Show("تم تصدير ملف المصطلحات بنجاح.", "تصدير") | Out-Null
+    }
+})
+
+$btnImportTerms.Add_Click({
+    $ofd = New-Object System.Windows.Forms.OpenFileDialog
+    $ofd.Filter = "JSON Files (*.json)|*.json"
+    if ($ofd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        try {
+            $raw = [System.IO.File]::ReadAllText($ofd.FileName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            $script:SuppressTermEvents = $true
+            $script:UserPrefs.Clear()
+            foreach ($p in $raw.PSObject.Properties) {
+                $script:UserPrefs[$p.Name] = [string]$p.Value
+            }
+            foreach ($item in $script:TermRows) {
+                $tid = $item.Term.id
+                $val = if ($script:UserPrefs.ContainsKey($tid)) { $script:UserPrefs[$tid] } else { [string]$item.Term.default }
+                $idx = $item.Combo.Items.IndexOf($val)
+                $item.Combo.SelectedIndex = if ($idx -ge 0) { $idx } else { 0 }
+                $item.Panel.BackColor = if ($val -ne $item.Term.default) { $bgRowMod } else { $bgRow }
+            }
+            Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
+            Update-TermSummary
+            [System.Windows.Forms.MessageBox]::Show("تم استيراد ملف المصطلحات بنجاح.", "استيراد") | Out-Null
+        } catch {
+            [System.Windows.Forms.MessageBox]::Show("تعذر قراءة ملف JSON المختار.", "خطأ") | Out-Null
+        } finally {
+            $script:SuppressTermEvents = $false
+        }
     }
 })
 
@@ -635,11 +748,41 @@ $btnBrowse.Add_Click({
     }
 })
 
+$btnLaunchFusion.Add_Click({
+    if ($script:CurrentRoot) {
+        $exe = Join-Path $script:CurrentRoot "Fusion360.exe"
+        if (Test-Path $exe) { Start-Process $exe }
+    }
+})
+
 $btnOpenBackup.Add_Click({
     $bk = if ($BackupBase) { $BackupBase } else { Join-Path $env:LOCALAPPDATA "Fusion360-Arabic\backups" }
     if (-not (Test-Path $bk)) { New-Item -ItemType Directory -Force -Path $bk | Out-Null }
     Start-Process explorer.exe $bk
 })
+
+function Sync-AutoUpdateTask {
+    param([bool]$Enable, [string]$SelectedMode, [bool]$UseRtl, [bool]$UseHome)
+    $taskName = "Fusion360-Arabic-AutoUpdate"
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        if (-not $Enable) {
+            & schtasks.exe /Query /TN $taskName >$null 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                & schtasks.exe /Delete /TN $taskName /F >$null 2>$null
+            }
+            return
+        }
+        $extra = @("-Silent", "-UpdateIfChanged", "-Mode", $SelectedMode)
+        if ($UseRtl) { $extra += "-Rtl" }
+        if ($UseHome) { $extra += "-HomeTab" }
+        $cmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($extra -join " ")
+        & schtasks.exe /Create /TN $taskName /SC ONLOGON /F /TR $cmd >$null 2>$null
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
 
 function Check-RunningFusion {
     $running = Get-Process -Name "Fusion360","AcCoreConsole" -ErrorAction SilentlyContinue
@@ -675,7 +818,7 @@ $btnInstall.Add_Click({
     $statusLbl.Text = "جارٍ تطبيق حزمة اللغة العربية والمصطلحات المختارة..."
     $form.Refresh()
     $selectedMode = if ($radPro.Checked) { "pro" } else { "standard" }
-    $useHome = ($selectedMode -eq "pro") -and $chkHomeTab.Checked
+    $useHome = $chkHomeTab.Checked
     try {
         try {
             $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseHomeTab:$useHome
@@ -698,12 +841,21 @@ $btnInstall.Add_Click({
                 }
             } elseif ($errMsg -match "FILE_LOCKED") {
                 throw "بعض ملفات Fusion 360 قيد الاستخدام حاليًا. أغلق البرنامج بالكامل وأعد المحاولة."
+            } elseif ($errMsg -match "WRITE_PERMISSION_DENIED|LOW_DISK_SPACE") {
+                throw $errMsg
             } else {
                 throw
             }
         }
+        Sync-AutoUpdateTask -Enable:$chkAutoUpdate.Checked -SelectedMode $selectedMode -UseRtl:$chkRtl.Checked -UseHome:$useHome
+        $resObj = $null
+        try { $resObj = ($jsonOut -split "`n" | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1) | ConvertFrom-Json } catch {}
+        $covText = if ($resObj -and $resObj.counts) {
+            " (XML: $($resObj.counts.xml_labels) | CAM: $($resObj.counts.cam_messages) | Qt: $($resObj.counts.qm_entries) | Home: $($resObj.counts.home_tab))"
+        } else { "" }
         $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(110, 230, 140)
-        $statusLbl.Text = "تم التثبيت بنجاح! افتح Fusion 360 للاستمتاع بالواجهة العربية."
+        $statusLbl.Text = "تم التثبيت بنجاح!$covText"
+        $btnLaunchFusion.Enabled = [bool]$script:CurrentRoot
         Refresh-InstallStatus
     } catch {
         $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(255, 120, 120)
@@ -727,6 +879,7 @@ $btnUninstall.Add_Click({
     $form.Refresh()
     try {
         $jsonOut = Invoke-ApplyPack -Action "uninstall" -Root $script:CurrentRoot
+        Sync-AutoUpdateTask -Enable:$false -SelectedMode "standard" -UseRtl:$false -UseHome:$false
         $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(110, 230, 140)
         $statusLbl.Text = "تمت استعادة الإعدادات والملفات الأصلية بنجاح."
         Refresh-InstallStatus
@@ -756,6 +909,7 @@ if ($VerifyUiEvents) {
     [System.Windows.Forms.Application]::DoEvents()
     $btnPresetDefault.PerformClick()
     [System.Windows.Forms.Application]::DoEvents()
+    Sync-AutoUpdateTask -Enable:$false -SelectedMode "standard" -UseRtl:$false -UseHome:$false
     $form.Close()
     exit 0
 }

@@ -22,7 +22,7 @@ def make_install_bat(default_mode: str) -> str:
     if default_mode == "pro":
         mode_arg = "-Mode pro -HomeTab "
     elif default_mode == "standard":
-        mode_arg = "-Mode standard "
+        mode_arg = "-Mode standard -HomeTab "
     else:
         mode_arg = ""
     return (
@@ -180,10 +180,17 @@ def build_release() -> list[Path]:
         elif legacy.is_file():
             legacy.unlink()
 
-    return [
+    zips = [
         _write_edition("Standard", "standard", hashed_map, ps1_text),
         _write_edition("Pro", "pro", hashed_map, ps1_text),
     ]
+    sums_lines = []
+    for zp in zips:
+        digest = hashlib.sha256(zp.read_bytes()).hexdigest()
+        sums_lines.append(f"{digest}  {zp.name}")
+    (DIST_DIR / "SHA256SUMS.txt").write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
+    print(f"Wrote checksums: {DIST_DIR / 'SHA256SUMS.txt'}")
+    return zips
 
 
 if __name__ == "__main__":

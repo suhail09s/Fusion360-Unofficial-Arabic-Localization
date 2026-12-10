@@ -136,49 +136,66 @@ def find_home_tab_bundle(fusion_root: Path) -> Path | None:
     return None
 
 
-def patch_home_tab_bytes(raw_bytes: bytes) -> tuple[bytes, int]:
-    """Safely patch only the `JSON.parse('{"text":{...}}')` dictionary inside the Home Tab JS."""
+def _matches_locale(text_map: dict, target_locale: str) -> bool:
+    section_title = text_map.get("topSection.sectionTitle")
+    new_design = text_map.get("topSection.newDefaultDoc.Design")
+    if target_locale == "en":
+        return section_title == "Start working" or new_design == "New Design"
+    if target_locale == "tr":
+        return section_title == "Çalışmaya başla" or new_design == "Yeni Tasarım"
+    return False
+
+
+def patch_home_tab_bytes(raw_bytes: bytes, target_locale: str = "en") -> tuple[bytes, int]:
+    """Safely patch only the target locale's `JSON.parse('{"text":{...}}')` block inside Home Tab JS."""
     txt = raw_bytes.decode("utf-8")
-    idx = txt.find('"topSection.sectionTitle"')
-    if idx == -1:
-        return raw_bytes, 0
-    m_start = txt.rfind(_MARKER, max(0, idx - 30000), idx)
-    if m_start == -1:
-        return raw_bytes, 0
+    search_pos = 0
+    while True:
+        idx = txt.find('"topSection.sectionTitle"', search_pos)
+        if idx == -1:
+            return raw_bytes, 0
+        search_pos = idx + 1
 
-    lit_start = m_start + len("JSON.parse('")
-    i = lit_start
-    while i < len(txt):
-        if txt[i] == "\\":
-            i += 2
+        m_start = txt.rfind(_MARKER, max(0, idx - 30000), idx)
+        if m_start == -1:
             continue
-        if txt[i] == "'":
-            break
-        i += 1
-    if i >= len(txt):
-        return raw_bytes, 0
 
-    raw_js_str = txt[lit_start:i]
-    json_str = raw_js_str.replace("\\'", "'")
-    data = json.loads(json_str)
-    text_map = data.get("text")
-    if not isinstance(text_map, dict):
-        return raw_bytes, 0
+        lit_start = m_start + len("JSON.parse('")
+        i = lit_start
+        while i < len(txt):
+            if txt[i] == "\\":
+                i += 2
+                continue
+            if txt[i] == "'":
+                break
+            i += 1
+        if i >= len(txt):
+            continue
 
-    replaced = 0
-    for k, en_val in list(text_map.items()):
-        ar_val = HOME_TAB_AR.get(k)
-        if ar_val and isinstance(en_val, str) and _same_placeholders(en_val, ar_val):
-            text_map[k] = ar_val
-            replaced += 1
+        raw_js_str = txt[lit_start:i]
+        json_str = raw_js_str.replace("\\'", "'")
+        try:
+            data = json.loads(json_str)
+        except Exception:
+            continue
+        text_map = data.get("text")
+        if not isinstance(text_map, dict) or not _matches_locale(text_map, target_locale):
+            continue
 
-    # Re-serialize cleanly back into a single-quoted JS string literal for JSON.parse('...')
-    new_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    # Escape backslashes and single quotes for JS single-quoted string literal
-    new_js_str = new_json.replace("\\", "\\\\").replace("'", "\\'")
-    # Round-trip sanity check before returning bytes
-    roundtrip = json.loads(new_js_str.replace("\\'", "'").replace("\\\\", "\\"))
-    assert len(roundtrip["text"]) == len(text_map)
+        replaced = 0
+        for k, orig_val in list(text_map.items()):
+            ar_val = HOME_TAB_AR.get(k)
+            if ar_val and isinstance(orig_val, str) and _same_placeholders(orig_val, ar_val):
+                text_map[k] = ar_val
+                replaced += 1
 
-    out_txt = txt[:lit_start] + new_js_str + txt[i:]
-    return out_txt.encode("utf-8"), replaced
+        # Re-serialize cleanly back into a single-quoted JS string literal for JSON.parse('...')
+        new_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        # Escape backslashes and single quotes for JS single-quoted string literal
+        new_js_str = new_json.replace("\\", "\\\\").replace("'", "\\'")
+        # Round-trip sanity check before returning bytes
+        roundtrip = json.loads(new_js_str.replace("\\'", "'").replace("\\\\", "\\"))
+        assert len(roundtrip["text"]) == len(text_map)
+
+        out_txt = txt[:lit_start] + new_js_str + txt[i:]
+        return out_txt.encode("utf-8"), replaced
