@@ -12,32 +12,29 @@
 
 حزمة تعريب شاملة لواجهة **Autodesk Fusion 360** تغطي القوائم والأوامر (التصميم الصلب والسطحي والصفائح المعدنية والشبكات، التصنيع CAM360، الرسم الهندسي Drawing، الإلكترونيات EAGLE، محرر المواد، الوحدات، والتفضيلات) بنسبة تغطية تفوق **95%–99%** من عناصر الواجهة المكتبية، مع تبويب مخصص لاختيار **المصطلحات الشائعة** حسب أسلوبك (تقني فصيح أو مصطلحات الورش الدارجة).
 
-![واجهة التصميم مع مجسم ثلاثي الأبعاد](assets/fusion_design_3d.png)
-*واجهة التصميم ثلاثية الأبعاد وشجرة المتصفح بالعربية / 3D Design Workspace & Browser*
+<p align="center">
+  <img src="assets/fusion_design_3d.png" alt="واجهة التصميم مع مجسم ثلاثي الأبعاد" width="900" />
+  <br/>
+  <sub><b>واجهة التصميم ثلاثية الأبعاد وشجرة المتصفح بالعربية / 3D Design Workspace &amp; Browser</b></sub>
+</p>
 
-![شريط أدوات التصميم بالعربية](assets/fusion_design_toolbar.png)
-*شريط أدوات التصميم الكامل / Full Arabic Design Ribbon*
+<p align="center">
+  <img src="assets/fusion_design_toolbar.png" alt="شريط أدوات التصميم بالعربية" width="900" />
+  <br/>
+  <sub><b>شريط أدوات التصميم الكامل / Full Arabic Design Ribbon</b></sub>
+</p>
 
-![قائمة التعديل (Modify)](assets/fusion_modify_menu.png)
-*قائمة التعديل مع اختصارات لوحة المفاتيح / Modify Menu & Shortcuts*
+| قائمة التعديل (Modify) | أداة القياس (Measure) | المظهر والمواد (Appearance) |
+| :---: | :---: | :---: |
+| <img src="assets/fusion_modify_menu.png" alt="قائمة التعديل (Modify)" height="380" /><br/><sub><b>قائمة التعديل مع الاختصارات / Modify Menu &amp; Shortcuts</b></sub> | <img src="assets/fusion_measure_dialog.png" alt="نافذة القياس (Measure)" height="380" /><br/><sub><b>أداة القياس والنتائج الهندسية / Measure Tool &amp; Geometry Results</b></sub> | <img src="assets/fusion_appearance_dialog.png" alt="نافذة المظهر والمواد (Appearance)" height="380" /><br/><sub><b>نافذة المظهر والمواد / Appearance &amp; Materials Dialog</b></sub> |
 
-![نافذة البثق (Extrude)](assets/fusion_extrude_dialog.png)
-*نافذة أمر البثق (Extrude) / Extrude Dialog*
+| نافذة البثق (Extrude) | رسائل التنبيه والأخطاء (Errors &amp; Diagnostics) |
+| :---: | :---: |
+| <img src="assets/fusion_extrude_dialog.png" alt="نافذة البثق (Extrude)" width="340" /><br/><sub><b>نافذة أمر البثق (Extrude) / Extrude Dialog</b></sub> | <img src="assets/fusion_error_message.png" alt="رسائل التنبيه والأخطاء الهندسية" width="380" /><br/><sub><b>تعريب رسائل التنبيه والأخطاء التفصيلية / Localized Error &amp; Diagnostic Messages</b></sub> |
 
-![نافذة القياس (Measure)](assets/fusion_measure_dialog.png)
-*أداة القياس والنتائج الهندسية / Measure Tool & Geometry Results*
-
-![نافذة المظهر والمواد (Appearance)](assets/fusion_appearance_dialog.png)
-*نافذة المظهر والمواد / Appearance & Materials Dialog*
-
-![رسائل التنبيه والأخطاء الهندسية](assets/fusion_error_message.png)
-*تعريب رسائل التنبيه والأخطاء التفصيلية / Localized Error & Diagnostic Messages*
-
-![التثبيت والإعدادات](assets/installer_tab0.png)
-*المثبّت الرسومي (Standard و Pro وخيار شاشة الإقلاع) / Installer GUI*
-
-![المصطلحات الشائعة](assets/installer_tab1.png)
-*تبويب تخصيص المصطلحات الشائعة / Custom CAD/CAM Terminology Tab*
+| التثبيت والإعدادات (Installer) | تخصيص المصطلحات (Terminology) |
+| :---: | :---: |
+| <img src="assets/installer_tab0.png" alt="التثبيت والإعدادات" width="420" /><br/><sub><b>المثبّت الرسومي (Standard و Pro وخيار شاشة الإقلاع) / Installer GUI</b></sub> | <img src="assets/installer_tab1.png" alt="المصطلحات الشائعة" width="420" /><br/><sub><b>تبويب تخصيص المصطلحات الشائعة / Custom CAD/CAM Terminology Tab</b></sub> |
 
 > [!NOTE]
 > **ملاحظة حول النصوص السحابية وأمان النظام / Note on Cloud-Fetched Text & Windows Security:**  
