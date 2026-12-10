@@ -15,7 +15,7 @@ if not (HERE / "terminology.py").exists() and (HERE.parent / "terminology.py").e
     sys.path.insert(0, str(HERE.parent))
 
 from cad_glossary import protect_bidi_ltr_tokens, validate_specifiers
-from home_tab_i18n import find_home_tab_bundle, patch_home_tab_bytes
+from home_tab_i18n import find_fcdr_home_tab_bundles, find_home_tab_bundle, patch_home_tab_bytes
 from qm_codec import rewrite_qm
 from terminology import TerminologyApplier, load_prefs
 
@@ -475,16 +475,33 @@ def install_pack(
         _set_user_language(options_xml, locale)
 
     # 7. Optional Home Tab JS locale JSON patching (Standard: tr, Pro: en)
+    # Patches both the local fallback (FusionCDEHostApps) and live FCDR cache (%APPDATA%/Autodesk/Neutron Platform/fcdr)
+    fcdr_files: dict[str, dict[str, str]] = {}
     if home_tab:
+        target_loc = "en" if mode == "pro" else "tr"
         ht_js = find_home_tab_bundle(root)
         if ht_js is not None:
             src_ht = prepare_target(ht_js)
-            target_loc = "en" if mode == "pro" else "tr"
             patched_ht, ht_cnt = patch_home_tab_bytes(src_ht.read_bytes(), target_locale=target_loc)
             if ht_cnt > 0:
                 _atomic_write_bytes(ht_js, patched_ht)
                 finalize_target(ht_js)
                 counts["home_tab"] = ht_cnt
+
+        appdata_dir = os.environ.get("APPDATA", "")
+        fcdr_base = Path(appdata_dir) / "Autodesk/Neutron Platform/fcdr" if appdata_dir else None
+        for fcdr_js in find_fcdr_home_tab_bundles(fcdr_base):
+            rel_f = fcdr_js.relative_to(fcdr_base).as_posix()
+            bak_f = bak_dir / "_fcdr" / rel_f
+            if not bak_f.exists():
+                bak_f.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(fcdr_js, bak_f)
+            fcdr_files[rel_f] = {"orig_sha256": sha256_file(bak_f)}
+            patched_f, f_cnt = patch_home_tab_bytes(bak_f.read_bytes(), target_locale=target_loc)
+            if f_cnt > 0:
+                _atomic_write_bytes(fcdr_js, patched_f)
+                fcdr_files[rel_f]["installed_sha256"] = sha256_file(fcdr_js)
+                counts["home_tab"] = max(counts["home_tab"], f_cnt)
 
     manifest = {
         "installed_at": datetime.now(timezone.utc).isoformat(),
@@ -501,6 +518,7 @@ def install_pack(
         "prev_user_language": prev_lang,
         "counts": counts,
         "files": manifest_files,
+        "fcdr_files": fcdr_files,
         "created_files": created_files,
     }
     _atomic_write_bytes(manifest_path, json.dumps(manifest, indent=2).encode("utf-8"))
@@ -529,6 +547,15 @@ def uninstall_pack(
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(bak, dst)
                 restored += 1
+        appdata_dir = os.environ.get("APPDATA", "")
+        if appdata_dir:
+            fcdr_base = Path(appdata_dir) / "Autodesk/Neutron Platform/fcdr"
+            for rel_f in manifest.get("fcdr_files", {}):
+                bak_f = bak_dir / "_fcdr" / rel_f
+                dst_f = fcdr_base / rel_f
+                if bak_f.exists() and dst_f.parent.exists():
+                    shutil.copy2(bak_f, dst_f)
+                    restored += 1
         for rel in manifest.get("created_files", []):
             created = root / rel
             if created.exists():

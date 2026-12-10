@@ -7,6 +7,7 @@ inside `FusionCDEHostApps/fusion-home-tab/*.js`—never touching executable JS c
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -134,6 +135,25 @@ def find_home_tab_bundle(fusion_root: Path) -> Path | None:
         if _MARKER in txt and '"topSection.sectionTitle"' in txt:
             return p
     return None
+
+
+def find_fcdr_home_tab_bundles(fcdr_base: Path | None = None) -> list[Path]:
+    """Locate live FCDR Release Home Tab JS bundles under %APPDATA%/Autodesk/Neutron Platform/fcdr."""
+    if fcdr_base is None:
+        appdata = os.environ.get("APPDATA", "")
+        if not appdata:
+            return []
+        fcdr_base = Path(appdata) / "Autodesk/Neutron Platform/fcdr"
+    if not fcdr_base.exists():
+        return []
+    hits: list[Path] = []
+    for p in sorted(fcdr_base.glob("*/fcdr/fusion-home-tab/*/Release/fusion-home-tab/*.js")):
+        if p.stat().st_size < 1_000_000:
+            continue
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        if _MARKER in txt and '"topSection.sectionTitle"' in txt:
+            hits.append(p)
+    return hits
 
 
 def _matches_locale(text_map: dict, target_locale: str) -> bool:
