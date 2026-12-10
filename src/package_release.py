@@ -19,7 +19,12 @@ def hash_key(src: str) -> str:
 
 
 def make_install_bat(default_mode: str) -> str:
-    mode_arg = f"-Mode {default_mode} " if default_mode in ("standard", "pro") else ""
+    if default_mode == "pro":
+        mode_arg = "-Mode pro -HomeTab "
+    elif default_mode == "standard":
+        mode_arg = "-Mode standard "
+    else:
+        mode_arg = ""
     return (
         "@echo off\r\n"
         "setlocal\r\n"
@@ -123,7 +128,7 @@ def _write_edition(edition_name: str, default_mode: str, hashed_map: dict[str, s
 
     # data/ payloads (PowerShell script MUST have a single UTF-8 BOM for PS 5.1)
     (data_out / "installer.ps1").write_bytes(ps1_text.encode("utf-8-sig"))
-    for fname in ["apply_pack.py", "qm_codec.py", "cad_glossary.py", "terminology.py"]:
+    for fname in ["apply_pack.py", "qm_codec.py", "cad_glossary.py", "terminology.py", "home_tab_i18n.py"]:
         shutil.copy2(WORKSPACE / "src" / fname, data_out / fname)
     license_src = WORKSPACE / "LICENSE"
     if license_src.exists():

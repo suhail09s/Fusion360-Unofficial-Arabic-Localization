@@ -15,6 +15,7 @@ if not (HERE / "terminology.py").exists() and (HERE.parent / "terminology.py").e
     sys.path.insert(0, str(HERE.parent))
 
 from cad_glossary import validate_specifiers
+from home_tab_i18n import find_home_tab_bundle, patch_home_tab_bytes
 from qm_codec import rewrite_qm
 from terminology import TerminologyApplier, load_prefs
 
@@ -138,6 +139,7 @@ def install_pack(
     update_if_changed: bool = False,
     mode: str = "standard",
     prefs_path: str | None = None,
+    home_tab: bool = False,
 ) -> dict:
     if mode not in ("standard", "pro"):
         raise ValueError(f"Unsupported mode: {mode}")
@@ -170,6 +172,7 @@ def install_pack(
             and old_manifest.get("mode") == mode
             and old_manifest.get("prefs_sha256", "") == prefs_hash
             and bool(old_manifest.get("rtl", False)) == bool(rtl)
+            and bool(old_manifest.get("home_tab", False)) == bool(home_tab)
         ):
             # Verify modified files are still intact
             intact = all(
@@ -240,7 +243,7 @@ def install_pack(
             return src
         return applier.apply(src, ar)
 
-    counts = {"xml_labels": 0, "cam_messages": 0, "qm_entries": 0, "walkthrough": 0, "dll_patched": False}
+    counts = {"xml_labels": 0, "cam_messages": 0, "qm_entries": 0, "walkthrough": 0, "home_tab": 0, "dll_patched": False}
     dll_skip_reason = ""
 
     # Pre-flight NaNeuCAM10.dll compatibility check before touching any Fusion files
@@ -444,6 +447,17 @@ def install_pack(
     if options_xml.exists():
         _set_user_language(options_xml, locale)
 
+    # 7. Optional Home Tab JS locale JSON patching (Pro mode)
+    if mode == "pro" and home_tab:
+        ht_js = find_home_tab_bundle(root)
+        if ht_js is not None:
+            src_ht = prepare_target(ht_js)
+            patched_ht, ht_cnt = patch_home_tab_bytes(src_ht.read_bytes())
+            if ht_cnt > 0:
+                _atomic_write_bytes(ht_js, patched_ht)
+                finalize_target(ht_js)
+                counts["home_tab"] = ht_cnt
+
     manifest = {
         "installed_at": datetime.now(timezone.utc).isoformat(),
         "fusion_root": str(root),
@@ -452,6 +466,7 @@ def install_pack(
         "mode": mode,
         "locale": locale,
         "rtl": rtl,
+        "home_tab": home_tab,
         "prefs_sha256": prefs_hash,
         "custom_terms_count": len(prefs),
         "dll_skip_reason": dll_skip_reason,
@@ -525,6 +540,7 @@ def main() -> None:
     p.add_argument("--update-if-changed", action="store_true")
     p.add_argument("--mode", choices=["standard", "pro"], default="standard")
     p.add_argument("--prefs-json", default=None)
+    p.add_argument("--home-tab", action="store_true")
     args = p.parse_args()
 
     action = "uninstall" if args.restore else args.action
@@ -541,6 +557,7 @@ def main() -> None:
             update_if_changed=args.update_if_changed,
             mode=args.mode,
             prefs_path=args.prefs_json,
+            home_tab=args.home_tab,
         )
         print(json.dumps(res, ensure_ascii=False))
     elif action in ("uninstall", "restore"):

@@ -47,9 +47,9 @@
 
 ## التثبيت / Installation
 
-### روابط التحميل المباشر (الإصدار `v1.0.0`) / Direct Download Links
-- **[تحميل النسخة المعدّلة Pro (موصى بها) — `Fusion360-Arabic-Pro.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/download/v1.0.0/Fusion360-Arabic-Pro.zip)**
-- **[تحميل النسخة القياسية Standard — `Fusion360-Arabic-Standard.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/download/v1.0.0/Fusion360-Arabic-Standard.zip)**
+### روابط التحميل المباشر (أحدث إصدار) / Direct Download Links
+- **[تحميل النسخة المعدّلة Pro (موصى بها) — `Fusion360-Arabic-Pro.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/Fusion360-Arabic-Pro.zip)**
+- **[تحميل النسخة القياسية Standard — `Fusion360-Arabic-Standard.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/Fusion360-Arabic-Standard.zip)**
 - [صفحة جميع الإصدارات / Latest Releases](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest)
 
 ### للمستخدمين (عبر Releases) — العربية

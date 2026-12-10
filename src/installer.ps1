@@ -13,7 +13,8 @@
     [string]$PrefsJson = "",
     [string]$PreviewPng = "",
     [int]$PreviewTab = 0,
-    [switch]$VerifyUiEvents
+    [switch]$VerifyUiEvents,
+    [switch]$HomeTab
 )
 
 $ErrorActionPreference = "Stop"
@@ -56,7 +57,8 @@ function Invoke-ApplyPack {
         [string]$Root,
         [string]$UseMode = "standard",
         [switch]$UseRtl,
-        [switch]$UseForce
+        [switch]$UseForce,
+        [switch]$UseHomeTab
     )
     if (-not $Root) { throw "لم يتم تحديد مجلد تثبيت Autodesk Fusion 360." }
     $py = Find-PythonExe -Root $Root
@@ -68,6 +70,7 @@ function Invoke-ApplyPack {
     if ($PrefsJson -and $Action -eq "install") { $argsList += @("--prefs-json", $PrefsJson) }
     if ($UseRtl) { $argsList += "--rtl" }
     if ($UseForce) { $argsList += "--force" }
+    if ($UseHomeTab -and $UseMode -eq "pro") { $argsList += "--home-tab" }
     if ($UpdateIfChanged) { $argsList += "--update-if-changed" }
 
     $env:PYTHONPATH = if (Test-Path (Join-Path $DataDir "terminology.py")) { $DataDir } else { $RepoRoot }
@@ -152,7 +155,7 @@ if ($Silent) {
     if ($Uninstall) {
         $res = Invoke-ApplyPack -Action "uninstall" -Root $root
     } else {
-        $res = Invoke-ApplyPack -Action "install" -Root $root -UseMode $Mode -UseRtl:$Rtl -UseForce:$Force
+        $res = Invoke-ApplyPack -Action "install" -Root $root -UseMode $Mode -UseRtl:$Rtl -UseForce:$Force -UseHomeTab:($HomeTab -and $Mode -eq "pro")
     }
     Write-Output $res
     exit 0
@@ -293,9 +296,23 @@ $chkRtl.Size = New-Object System.Drawing.Size(580, 28)
 $chkRtl.Checked = $Rtl
 $tabInstall.Controls.Add($chkRtl)
 
+$chkHomeTab = New-Object System.Windows.Forms.CheckBox
+$chkHomeTab.Text = "تعريب صفحة البداية المحلية (Home Tab) — اختياري لنسخة Pro"
+$chkHomeTab.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$chkHomeTab.Location = New-Object System.Drawing.Point(18, 310)
+$chkHomeTab.Size = New-Object System.Drawing.Size(580, 26)
+$chkHomeTab.Checked = ($Mode -eq "pro")
+$chkHomeTab.Enabled = ($Mode -eq "pro")
+$tabInstall.Controls.Add($chkHomeTab)
+
+$radPro.Add_CheckedChanged({
+    $chkHomeTab.Enabled = $radPro.Checked
+    if ($radPro.Checked -and -not $chkHomeTab.Checked) { $chkHomeTab.Checked = $true }
+})
+
 $lblTermsSummary = New-Object System.Windows.Forms.Label
-$lblTermsSummary.Location = New-Object System.Drawing.Point(18, 314)
-$lblTermsSummary.Size = New-Object System.Drawing.Size(592, 24)
+$lblTermsSummary.Location = New-Object System.Drawing.Point(18, 340)
+$lblTermsSummary.Size = New-Object System.Drawing.Size(592, 22)
 $lblTermsSummary.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $lblTermsSummary.ForeColor = $fgSub
 $tabInstall.Controls.Add($lblTermsSummary)
@@ -304,8 +321,8 @@ $statusLbl = New-Object System.Windows.Forms.Label
 $statusLbl.Text = if ($script:CurrentRoot) { "الحالة: جاهز للتثبيت" } else { "تنبيه: يرجى تحديد مجلد Fusion 360 أولاً ثم المتابعة." }
 $statusLbl.Font = New-Object System.Drawing.Font("Segoe UI", 10)
 $statusLbl.ForeColor = if ($script:CurrentRoot) { [System.Drawing.Color]::FromArgb(120, 200, 255) } else { [System.Drawing.Color]::FromArgb(255, 200, 110) }
-$statusLbl.Location = New-Object System.Drawing.Point(18, 344)
-$statusLbl.Size = New-Object System.Drawing.Size(592, 48)
+$statusLbl.Location = New-Object System.Drawing.Point(18, 366)
+$statusLbl.Size = New-Object System.Drawing.Size(592, 40)
 $tabInstall.Controls.Add($statusLbl)
 
 $btnInstall = New-Object System.Windows.Forms.Button
@@ -314,7 +331,7 @@ $btnInstall.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawin
 $btnInstall.BackColor = $accent
 $btnInstall.ForeColor = [System.Drawing.Color]::White
 $btnInstall.FlatStyle = "Flat"
-$btnInstall.Location = New-Object System.Drawing.Point(18, 404)
+$btnInstall.Location = New-Object System.Drawing.Point(18, 412)
 $btnInstall.Size = New-Object System.Drawing.Size(240, 44)
 $tabInstall.Controls.Add($btnInstall)
 
@@ -324,7 +341,7 @@ $btnUninstall.Font = New-Object System.Drawing.Font("Segoe UI", 10.5)
 $btnUninstall.BackColor = [System.Drawing.Color]::FromArgb(55, 59, 68)
 $btnUninstall.ForeColor = [System.Drawing.Color]::White
 $btnUninstall.FlatStyle = "Flat"
-$btnUninstall.Location = New-Object System.Drawing.Point(270, 404)
+$btnUninstall.Location = New-Object System.Drawing.Point(270, 412)
 $btnUninstall.Size = New-Object System.Drawing.Size(220, 44)
 $tabInstall.Controls.Add($btnUninstall)
 
@@ -334,7 +351,7 @@ $btnOpenBackup.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $btnOpenBackup.BackColor = [System.Drawing.Color]::FromArgb(45, 49, 58)
 $btnOpenBackup.ForeColor = $fgSub
 $btnOpenBackup.FlatStyle = "Flat"
-$btnOpenBackup.Location = New-Object System.Drawing.Point(500, 404)
+$btnOpenBackup.Location = New-Object System.Drawing.Point(500, 412)
 $btnOpenBackup.Size = New-Object System.Drawing.Size(110, 44)
 $tabInstall.Controls.Add($btnOpenBackup)
 
@@ -658,9 +675,10 @@ $btnInstall.Add_Click({
     $statusLbl.Text = "جارٍ تطبيق حزمة اللغة العربية والمصطلحات المختارة..."
     $form.Refresh()
     $selectedMode = if ($radPro.Checked) { "pro" } else { "standard" }
+    $useHome = ($selectedMode -eq "pro") -and $chkHomeTab.Checked
     try {
         try {
-            $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked
+            $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseHomeTab:$useHome
         } catch {
             $errMsg = $_.Exception.Message
             if ($errMsg -match "BACKUP_CORRUPT") {
@@ -673,7 +691,7 @@ $btnInstall.Add_Click({
                     [System.Windows.Forms.MessageBoxOptions]::RightAlign -bor [System.Windows.Forms.MessageBoxOptions]::RtlReading
                 )
                 if ($ask -eq [System.Windows.Forms.DialogResult]::Yes) {
-                    $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseForce
+                    $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseHomeTab:$useHome -UseForce
                 } else {
                     $statusLbl.Text = "تم إلغاء العملية."
                     return

@@ -171,6 +171,12 @@ def _build_fixture(td_path: Path, live_root: Path) -> Path:
     (fix_root / "Neutron/UI/Base/Resources/Walkthrough/Configs/Strings/tr-TR/resources.json").write_text(
         '{"DoneButton": "Bitti"}', encoding="utf-8"
     )
+    (fix_root / "FusionCDEHostApps/fusion-home-tab").mkdir(parents=True, exist_ok=True)
+    ht_payload = (
+        ("/*p*/" * 205000)
+        + 'e.exports=JSON.parse(\'{"text":{"greeting.title.returning":"Hi {userName}","topSection.sectionTitle":"Start working"}}\');'
+    )
+    (fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").write_text(ht_payload, encoding="utf-8")
     return fix_root
 
 
@@ -195,6 +201,7 @@ def check_packaged_zip_e2e() -> None:
             orig_xml_sha = sha256_bytes((fix_root / "StringTable/tr-TR/Test10.xml").read_bytes())
             orig_en_xml_sha = sha256_bytes((fix_root / "StringTable/en-US/Test10.xml").read_bytes())
             orig_dll_sha = sha256_bytes((fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes())
+            orig_ht_sha = sha256_bytes((fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_bytes())
 
             py_exe = live_root / "Python/python.exe"
             assert py_exe.exists(), f"Missing bundled python at {py_exe}"
@@ -243,6 +250,8 @@ def check_packaged_zip_e2e() -> None:
                 "-BackupBase", str(bak_base),
                 "-PrefsJson", str(prefs_file),
             ]
+            if edition == "pro":
+                cmd_install.append("-HomeTab")
             r1 = subprocess.run(cmd_install, capture_output=True, text=True)
             assert r1.returncode == 0, f"{edition} install failed ({r1.returncode}):\nSTDOUT:\n{r1.stdout}\nSTDERR:\n{r1.stderr}"
             res1 = json.loads(r1.stdout.strip().splitlines()[-1])
@@ -255,12 +264,15 @@ def check_packaged_zip_e2e() -> None:
                 assert by_cn["NewBtn"] == "مطابقة سمة النظام", by_cn
                 assert by_cn["ExtraNew"] == "استعادة الافتراضيات", by_cn
                 assert sha256_bytes((fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()) == orig_dll_sha
+                assert sha256_bytes((fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_bytes()) == orig_ht_sha
             else:
                 parsed = ET.parse(fix_root / "StringTable/en-US/Test10.xml")
                 by_cn = {lb.attrib["commandName"]: lb.attrib["translation"] for lb in parsed.findall(".//label")}
                 assert by_cn["Extrude"] == "إكسترود (Extrude)", by_cn
                 assert NEUCAM_EN_PATCH in (fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()
                 assert (fix_root / "Applications/CAM360/Data/Translations/english_en.xml").exists()
+                ht_txt = (fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_text(encoding="utf-8")
+                assert "ابدأ العمل" in ht_txt and "مرحبًا {userName}" in ht_txt, "Home Tab JS not patched"
 
             r2 = subprocess.run(cmd_install + ["-UpdateIfChanged"], capture_output=True, text=True, check=True)
             res2 = json.loads(r2.stdout.strip().splitlines()[-1])
@@ -295,6 +307,7 @@ def check_packaged_zip_e2e() -> None:
             assert sha256_bytes((fix_root / "StringTable/tr-TR/Test10.xml").read_bytes()) == orig_xml_sha
             assert sha256_bytes((fix_root / "StringTable/en-US/Test10.xml").read_bytes()) == orig_en_xml_sha
             assert sha256_bytes((fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()) == orig_dll_sha
+            assert sha256_bytes((fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_bytes()) == orig_ht_sha
             assert not (fix_root / "Applications/CAM360/Data/Translations/english_en.xml").exists()
             opt_restored = ET.fromstring(opt_xml.read_bytes().decode("utf-16"))
             assert opt_restored.find("BootstrapOptionsGroup/userLanguageOptionId") is None
