@@ -20,8 +20,8 @@ from qm_codec import rewrite_qm
 from terminology import TerminologyApplier, load_prefs
 
 CAM_NS = "http://www.hsmworks.com/xml/2008/locale"
-NEUCAM_HU_PATTERN = b"h\x00u\x00\x00\x00\x00\x00\x00\x00\x00\x00h\x00u\x00-\x00H\x00U\x00"
-NEUCAM_EN_PATCH = b"e\x00n\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
+NEUCAM_EN_ORIG = b"e\x00n\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
+NEUCAM_TR_PATCH = b"t\x00r\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
 
 
 def _atomic_write_bytes(target: Path, data: bytes) -> None:
@@ -281,8 +281,8 @@ def install_pack(
         if neucam_probe.exists():
             bak_dll = bak_dir / "Applications/CAM360/NaNeuCAM10.dll"
             probe_bytes = (bak_dll if bak_dll.exists() else neucam_probe).read_bytes()
-            hits = probe_bytes.count(NEUCAM_HU_PATTERN)
-            if hits != 1 and NEUCAM_EN_PATCH not in probe_bytes:
+            hits = probe_bytes.count(NEUCAM_EN_ORIG)
+            if hits != 1 and NEUCAM_TR_PATCH not in probe_bytes:
                 dll_skip_reason = f"pattern_changed_hits_{hits}"
 
     # 1. StringTable/<locale>/*.xml
@@ -320,74 +320,21 @@ def install_pack(
                 _atomic_write_bytes(mirror, xml_path.read_bytes())
                 finalize_target(mirror)
 
-    # 2. CAM360 translations & NaNeuCAM10.dll (for pro mode)
+    # 2. CAM360 translations & NaNeuCAM10.dll (for pro mode: map en-US -> tr so CAM loads turkish_tr.xml)
     if mode == "pro":
         neucam = root / "Applications/CAM360/NaNeuCAM10.dll"
         if neucam.exists() and not dll_skip_reason:
             src_dll = prepare_target(neucam)
             dll_bytes = src_dll.read_bytes()
             cur_dll = neucam.read_bytes()
-            if NEUCAM_HU_PATTERN not in cur_dll and NEUCAM_EN_PATCH in cur_dll:
+            if NEUCAM_EN_ORIG not in cur_dll and NEUCAM_TR_PATCH in cur_dll:
                 finalize_target(neucam)
                 counts["dll_patched"] = True
-            elif dll_bytes.count(NEUCAM_HU_PATTERN) == 1:
-                _atomic_write_bytes(neucam, dll_bytes.replace(NEUCAM_HU_PATTERN, NEUCAM_EN_PATCH, 1))
+            elif dll_bytes.count(NEUCAM_EN_ORIG) == 1:
+                _atomic_write_bytes(neucam, dll_bytes.replace(NEUCAM_EN_ORIG, NEUCAM_TR_PATCH, 1))
                 finalize_target(neucam)
                 counts["dll_patched"] = True
 
-        cam_src = root / "Applications/CAM360/Data/Translations/turkish_tr.xml"
-        # Use backup of turkish_tr.xml if present, or german_de.xml as clean template
-        bak_tr_cam = bak_dir / "Applications/CAM360/Data/Translations/turkish_tr.xml"
-        cam_tpl = bak_tr_cam if bak_tr_cam.exists() else (root / "Applications/CAM360/Data/Translations/german_de.xml")
-        if not cam_tpl.exists():
-            cam_tpl = cam_src
-        cam_en = root / "Applications/CAM360/Data/Translations/english_en.xml"
-        if cam_tpl.exists():
-            prepare_target(cam_en, created_only=True)
-            ET.register_namespace("", CAM_NS)
-            tree = ET.parse(cam_tpl)
-            desc = tree.find(f".//{{{CAM_NS}}}description")
-            ctry = tree.find(f".//{{{CAM_NS}}}country")
-            if desc is not None:
-                desc.text = "English"
-            if ctry is not None:
-                ctry.text = "en"
-            for msg in tree.findall(f".//{{{CAM_NS}}}message"):
-                name = msg.attrib.get("name", "")
-                if name:
-                    msg.text = lookup(name)
-                    counts["cam_messages"] += 1
-            _atomic_write_xml(tree, cam_en)
-            finalize_target(cam_en)
-
-        ff_en = root / "Applications/CAM360/Data/Translations/featureflags.en.xml"
-        if ff_en.exists():
-            src_ff = prepare_target(ff_en)
-            ET.register_namespace("", CAM_NS)
-            ff_tree = ET.parse(src_ff)
-            for msg in ff_tree.findall(f".//{{{CAM_NS}}}message"):
-                key = msg.attrib.get("name", "")
-                if key.endswith("-contextid"):
-                    continue
-                if msg.text:
-                    msg.text = lookup(msg.text)
-                    counts["cam_messages"] += 1
-            _atomic_write_xml(ff_tree, ff_en)
-            finalize_target(ff_en)
-
-        cam_tr2 = root / "Applications/CAM360/translations/english_en.xml"
-        if cam_tr2.exists():
-            src_tr2 = prepare_target(cam_tr2)
-            ET.register_namespace("", CAM_NS)
-            t2 = ET.parse(src_tr2)
-            for msg in t2.findall(f".//{{{CAM_NS}}}message"):
-                name = msg.attrib.get("name", "")
-                if name:
-                    msg.text = lookup(name)
-                    counts["cam_messages"] += 1
-            _atomic_write_xml(t2, cam_tr2)
-            finalize_target(cam_tr2)
-    else:
         cam_tr = root / "Applications/CAM360/Data/Translations/turkish_tr.xml"
         if cam_tr.exists():
             src_path = prepare_target(cam_tr)

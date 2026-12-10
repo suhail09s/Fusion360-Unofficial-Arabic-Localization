@@ -21,8 +21,8 @@ ZIP_PATHS = {
     "standard": WORKSPACE / "dist/Fusion360-Arabic-Standard.zip",
     "pro": WORKSPACE / "dist/Fusion360-Arabic-Pro.zip",
 }
-NEUCAM_HU_PATTERN = b"h\x00u\x00\x00\x00\x00\x00\x00\x00\x00\x00h\x00u\x00-\x00H\x00U\x00"
-NEUCAM_EN_PATCH = b"e\x00n\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
+NEUCAM_EN_ORIG = b"e\x00n\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
+NEUCAM_TR_PATCH = b"t\x00r\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
 
 
 def sha256_bytes(b: bytes) -> str:
@@ -72,8 +72,9 @@ def check_live_fusion() -> None:
 
     if mode == "en-US":
         dll_bytes = (root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()
-        assert NEUCAM_EN_PATCH in dll_bytes, "Live Pro mode missing en-US patch in NaNeuCAM10.dll"
-        assert (root / "Applications/CAM360/Data/Translations/english_en.xml").exists(), "Missing english_en.xml"
+        assert NEUCAM_TR_PATCH in dll_bytes, "Live Pro mode missing tr->en-US patch in NaNeuCAM10.dll"
+        ff_tr = root / "Applications/CAM360/Data/Translations/featureflags.tr.xml"
+        assert ff_tr.exists() and "التصنيع" in ff_tr.read_text(encoding="utf-8"), "Missing Arabic featureflags.tr.xml"
 
     print(f"[PASS] Live Fusion verified in {mode} mode (0 specifier mismatches, all .qm catalogs valid)")
 
@@ -147,8 +148,9 @@ def _build_fixture(td_path: Path, live_root: Path) -> Path:
     shutil.copy2(live_root / "de-DE/AdUICore.qm", fix_root / "tr-TR/AdUICore.qm")
     shutil.copy2(live_root / "de-DE/AdUICore.qm", fix_root / "en-US/AdUICore.qm")
     shutil.copy2(live_root / "Applications/Electron/LibEagle/bin/eagle_de.qm", fix_root / "Applications/Electron/LibEagle/bin/eagle_de.qm")
-    shutil.copy2(live_root / "Applications/CAM360/Data/Translations/german_de.xml", fix_root / "Applications/CAM360/Data/Translations/german_de.xml")
+    shutil.copy2(live_root / "Applications/CAM360/Data/Translations/turkish_tr.xml", fix_root / "Applications/CAM360/Data/Translations/turkish_tr.xml")
     shutil.copy2(live_root / "Applications/CAM360/Data/Translations/featureflags.en.xml", fix_root / "Applications/CAM360/Data/Translations/featureflags.en.xml")
+    shutil.copy2(live_root / "Applications/CAM360/Data/Translations/featureflags.tr.xml", fix_root / "Applications/CAM360/Data/Translations/featureflags.tr.xml")
 
     sample_xml = (
         '<?xml version="1.0" encoding="utf-8"?><Resource>'
@@ -272,8 +274,9 @@ def check_packaged_zip_e2e() -> None:
                 parsed = ET.parse(fix_root / "StringTable/en-US/Test10.xml")
                 by_cn = {lb.attrib["commandName"]: lb.attrib["translation"] for lb in parsed.findall(".//label")}
                 assert by_cn["Extrude"] == "إكسترود (Extrude)", by_cn
-                assert NEUCAM_EN_PATCH in (fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()
-                assert (fix_root / "Applications/CAM360/Data/Translations/english_en.xml").exists()
+                assert NEUCAM_TR_PATCH in (fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()
+                ff_tr_txt = (fix_root / "Applications/CAM360/Data/Translations/featureflags.tr.xml").read_text(encoding="utf-8")
+                assert "التصنيع" in ff_tr_txt, "featureflags.tr.xml not localized"
                 ht_txt = (fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_text(encoding="utf-8")
                 assert "ابدأ العمل" in ht_txt and "مرحبًا {userName}" in ht_txt, "Pro Home Tab JS not patched"
                 assert "Çalışmaya başla" in ht_txt and "Start working" not in ht_txt, "Pro touched wrong Home Tab locale"
