@@ -166,6 +166,7 @@ def install_pack(
     mode: str = "standard",
     prefs_path: str | None = None,
     home_tab: bool = False,
+    splash: bool = False,
 ) -> dict:
     if mode not in ("standard", "pro"):
         raise ValueError(f"Unsupported mode: {mode}")
@@ -200,6 +201,7 @@ def install_pack(
             and old_manifest.get("prefs_sha256", "") == prefs_hash
             and bool(old_manifest.get("rtl", False)) == bool(rtl)
             and bool(old_manifest.get("home_tab", False)) == bool(home_tab)
+            and bool(old_manifest.get("splash", False)) == bool(splash)
         ):
             # Verify modified files are still intact
             intact = all(
@@ -270,7 +272,7 @@ def install_pack(
             return src
         return protect_bidi_ltr_tokens(applier.apply(src, ar))
 
-    counts = {"xml_labels": 0, "cam_messages": 0, "qm_entries": 0, "walkthrough": 0, "home_tab": 0, "dll_patched": False}
+    counts = {"xml_labels": 0, "cam_messages": 0, "qm_entries": 0, "walkthrough": 0, "home_tab": 0, "splash": 0, "dll_patched": False}
     dll_skip_reason = ""
 
     # Pre-flight NaNeuCAM10.dll compatibility check before touching any Fusion files
@@ -526,6 +528,40 @@ def install_pack(
                 fcdr_files[rel_f]["installed_sha256"] = sha256_file(fcdr_js)
                 counts["home_tab"] = max(counts["home_tab"], f_cnt)
 
+    # 8. Optional local-only Arabic splash overlay (zero Autodesk images stored in repo)
+    if splash:
+        splash_ps1 = HERE / "splash_overlay.ps1"
+        if splash_ps1.exists():
+            import subprocess
+            import tempfile
+            splash_candidates = [
+                root / "Fusion/Applications/Fusion360Application/Resources/forgesplash.png",
+                root / "Fusion/Applications/Fusion360Application/Resources/forgesplash@2x.png",
+                root / "Applications/Fusion/Fusion360App/forgesplash@2x.png",
+            ]
+            targets = []
+            for sp in splash_candidates:
+                if sp.exists():
+                    src_sp = prepare_target(sp)
+                    targets.append({"src": str(src_sp), "dst": str(sp)})
+            if targets:
+                with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
+                    json.dump(targets, tf, ensure_ascii=False)
+                    tf_path = tf.name
+                try:
+                    subprocess.run(
+                        ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
+                         "-File", str(splash_ps1), "-TargetsJson", tf_path],
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    for item in targets:
+                        finalize_target(Path(item["dst"]))
+                    counts["splash"] = len(targets)
+                finally:
+                    Path(tf_path).unlink(missing_ok=True)
+
     manifest = {
         "installed_at": datetime.now(timezone.utc).isoformat(),
         "fusion_root": str(root),
@@ -535,6 +571,7 @@ def install_pack(
         "locale": locale,
         "rtl": rtl,
         "home_tab": home_tab,
+        "splash": splash,
         "prefs_sha256": prefs_hash,
         "custom_terms_count": len(prefs),
         "dll_skip_reason": dll_skip_reason,
@@ -620,6 +657,7 @@ def main() -> None:
     p.add_argument("--mode", choices=["standard", "pro"], default="standard")
     p.add_argument("--prefs-json", default=None)
     p.add_argument("--home-tab", action="store_true")
+    p.add_argument("--splash", action="store_true")
     args = p.parse_args()
 
     action = "uninstall" if args.restore else args.action
@@ -637,6 +675,7 @@ def main() -> None:
             mode=args.mode,
             prefs_path=args.prefs_json,
             home_tab=args.home_tab,
+            splash=args.splash,
         )
         print(json.dumps(res, ensure_ascii=False))
     elif action in ("uninstall", "restore"):

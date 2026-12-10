@@ -14,7 +14,8 @@
     [string]$PreviewPng = "",
     [int]$PreviewTab = 0,
     [switch]$VerifyUiEvents,
-    [switch]$HomeTab
+    [switch]$HomeTab,
+    [switch]$Splash
 )
 
 $ErrorActionPreference = "Stop"
@@ -58,7 +59,8 @@ function Invoke-ApplyPack {
         [string]$UseMode = "standard",
         [switch]$UseRtl,
         [switch]$UseForce,
-        [switch]$UseHomeTab
+        [switch]$UseHomeTab,
+        [switch]$UseSplash
     )
     if (-not $Root) { throw "لم يتم تحديد مجلد تثبيت Autodesk Fusion 360." }
     $py = Find-PythonExe -Root $Root
@@ -71,6 +73,7 @@ function Invoke-ApplyPack {
     if ($UseRtl) { $argsList += "--rtl" }
     if ($UseForce) { $argsList += "--force" }
     if ($UseHomeTab) { $argsList += "--home-tab" }
+    if ($UseSplash) { $argsList += "--splash" }
     if ($UpdateIfChanged) { $argsList += "--update-if-changed" }
 
     $env:PYTHONPATH = if (Test-Path (Join-Path $DataDir "terminology.py")) { $DataDir } else { $RepoRoot }
@@ -155,7 +158,7 @@ if ($Silent) {
     if ($Uninstall) {
         $res = Invoke-ApplyPack -Action "uninstall" -Root $root
     } else {
-        $res = Invoke-ApplyPack -Action "install" -Root $root -UseMode $Mode -UseRtl:$Rtl -UseForce:$Force -UseHomeTab:$HomeTab
+        $res = Invoke-ApplyPack -Action "install" -Root $root -UseMode $Mode -UseRtl:$Rtl -UseForce:$Force -UseHomeTab:$HomeTab -UseSplash:$Splash
     }
     Write-Output $res
     exit 0
@@ -290,41 +293,49 @@ $grpMode.Controls.Add($lblProNote)
 
 $chkRtl = New-Object System.Windows.Forms.CheckBox
 $chkRtl.Text = "تفعيل عكس اتجاه النوافذ بالكامل (RTL) — تجريبي"
-$chkRtl.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
-$chkRtl.Location = New-Object System.Drawing.Point(18, 282)
-$chkRtl.Size = New-Object System.Drawing.Size(580, 24)
+$chkRtl.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$chkRtl.Location = New-Object System.Drawing.Point(18, 280)
+$chkRtl.Size = New-Object System.Drawing.Size(580, 22)
 $chkRtl.Checked = $Rtl
 $tabInstall.Controls.Add($chkRtl)
 
 $chkHomeTab = New-Object System.Windows.Forms.CheckBox
 $chkHomeTab.Text = "تعريب صفحة البداية المحلية (Home Tab) — اختياري"
-$chkHomeTab.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
-$chkHomeTab.Location = New-Object System.Drawing.Point(18, 307)
-$chkHomeTab.Size = New-Object System.Drawing.Size(580, 24)
+$chkHomeTab.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$chkHomeTab.Location = New-Object System.Drawing.Point(18, 302)
+$chkHomeTab.Size = New-Object System.Drawing.Size(580, 22)
 $chkHomeTab.Checked = $true
 $tabInstall.Controls.Add($chkHomeTab)
 
+$chkSplash = New-Object System.Windows.Forms.CheckBox
+$chkSplash.Text = "إضافة شعار عربي على شاشة الإقلاع (أوتوديسك فيوجن 360) — اختياري"
+$chkSplash.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$chkSplash.Location = New-Object System.Drawing.Point(18, 324)
+$chkSplash.Size = New-Object System.Drawing.Size(580, 22)
+$chkSplash.Checked = $true
+$tabInstall.Controls.Add($chkSplash)
+
 $chkAutoUpdate = New-Object System.Windows.Forms.CheckBox
 $chkAutoUpdate.Text = "إعادة تطبيق التعريب تلقائيًا عند تسجيل الدخول بعد تحديثات Fusion"
-$chkAutoUpdate.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
-$chkAutoUpdate.Location = New-Object System.Drawing.Point(18, 332)
-$chkAutoUpdate.Size = New-Object System.Drawing.Size(580, 24)
+$chkAutoUpdate.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$chkAutoUpdate.Location = New-Object System.Drawing.Point(18, 346)
+$chkAutoUpdate.Size = New-Object System.Drawing.Size(580, 22)
 $chkAutoUpdate.Checked = $false
 $tabInstall.Controls.Add($chkAutoUpdate)
 
 $lblTermsSummary = New-Object System.Windows.Forms.Label
-$lblTermsSummary.Location = New-Object System.Drawing.Point(18, 358)
-$lblTermsSummary.Size = New-Object System.Drawing.Size(592, 20)
-$lblTermsSummary.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$lblTermsSummary.Location = New-Object System.Drawing.Point(18, 370)
+$lblTermsSummary.Size = New-Object System.Drawing.Size(592, 18)
+$lblTermsSummary.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
 $lblTermsSummary.ForeColor = $fgSub
 $tabInstall.Controls.Add($lblTermsSummary)
 
 $statusLbl = New-Object System.Windows.Forms.Label
 $statusLbl.Text = if ($script:CurrentRoot) { "الحالة: جاهز للتثبيت" } else { "تنبيه: يرجى تحديد مجلد Fusion 360 أولاً ثم المتابعة." }
-$statusLbl.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$statusLbl.Font = New-Object System.Drawing.Font("Segoe UI", 9)
 $statusLbl.ForeColor = if ($script:CurrentRoot) { [System.Drawing.Color]::FromArgb(120, 200, 255) } else { [System.Drawing.Color]::FromArgb(255, 200, 110) }
-$statusLbl.Location = New-Object System.Drawing.Point(18, 380)
-$statusLbl.Size = New-Object System.Drawing.Size(592, 30)
+$statusLbl.Location = New-Object System.Drawing.Point(18, 390)
+$statusLbl.Size = New-Object System.Drawing.Size(592, 22)
 $tabInstall.Controls.Add($statusLbl)
 
 $btnInstall = New-Object System.Windows.Forms.Button
@@ -819,9 +830,10 @@ $btnInstall.Add_Click({
     $form.Refresh()
     $selectedMode = if ($radPro.Checked) { "pro" } else { "standard" }
     $useHome = $chkHomeTab.Checked
+    $useSplash = $chkSplash.Checked
     try {
         try {
-            $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseHomeTab:$useHome
+            $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseHomeTab:$useHome -UseSplash:$useSplash
         } catch {
             $errMsg = $_.Exception.Message
             if ($errMsg -match "BACKUP_CORRUPT") {
@@ -834,7 +846,7 @@ $btnInstall.Add_Click({
                     [System.Windows.Forms.MessageBoxOptions]::RightAlign -bor [System.Windows.Forms.MessageBoxOptions]::RtlReading
                 )
                 if ($ask -eq [System.Windows.Forms.DialogResult]::Yes) {
-                    $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseHomeTab:$useHome -UseForce
+                    $jsonOut = Invoke-ApplyPack -Action "install" -Root $script:CurrentRoot -UseMode $selectedMode -UseRtl:$chkRtl.Checked -UseHomeTab:$useHome -UseSplash:$useSplash -UseForce
                 } else {
                     $statusLbl.Text = "تم إلغاء العملية."
                     return
