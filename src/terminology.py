@@ -285,7 +285,7 @@ TERMINOLOGY_CATALOG: list[dict[str, Any]] = [
         "render", "Render", "التصنيع والمحاكاة", 104,
         ["المعالجة المرئية", "معالجة مرئية", "التصيير", "الإخراج الواقعي", "رندر (Render)"],
         r"\brender(?:ing|ed|s)?\b", ["المعالجة المرئية", "معالجة مرئية", "التصيير", "تصيير"],
-        workshop="رندر (Render)",
+        workshop="المعالجة المرئية",
         exact_templates={"Render": "{v}", "RENDER": "{v}", "Rendering": "{v}"},
     ),
     _term(
