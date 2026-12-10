@@ -377,6 +377,6 @@ if __name__ == "__main__":
     else:
         check_live_fusion()
         check_bidi_and_checksums()
-    check_zip_and_bat_format()
-    check_packaged_zip_e2e()
-    print("\nALL VERIFICATION GATES PASSED.")
+        check_zip_and_bat_format()
+        check_packaged_zip_e2e()
+        print("\nALL VERIFICATION GATES PASSED.")
