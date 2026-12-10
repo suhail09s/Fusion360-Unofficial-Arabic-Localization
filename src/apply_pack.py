@@ -169,8 +169,8 @@ def install_pack(
 ) -> dict:
     if mode not in ("standard", "pro"):
         raise ValueError(f"Unsupported mode: {mode}")
-    locale = "en-US" if mode == "pro" else "tr-TR"
-    short_code = "en" if mode == "pro" else "tr"
+    locale = "en-US"
+    short_code = "en"
     prefs = load_prefs(prefs_path)
     applier = TerminologyApplier(prefs)
     prefs_hash = hashlib.sha256(json.dumps(prefs, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
@@ -289,14 +289,12 @@ def install_pack(
     for xml_path in sorted(st_target.glob("*.xml")):
         src_path = prepare_target(xml_path)
         tree = ET.parse(src_path)
-        if mode == "standard":
-            _merge_missing_en_labels(st_en, tree, xml_path.name)
         for lb in tree.findall(".//label"):
             cn = lb.attrib.get("commandName", "")
             dl = lb.attrib.get("devLabel", "")
             if not dl:
                 continue
-            if mode == "pro" and xml_path.name == "NsBaseCore10.xml":
+            if xml_path.name == "NsBaseCore10.xml":
                 if cn == "UserLanguageValueEnglish":
                     lb.set("translation", "العربية (Arabic)")
                     counts["xml_labels"] += 1
@@ -442,8 +440,6 @@ def install_pack(
         for xml_path in sorted(fd_target.glob("*.xml")):
             src_path = prepare_target(xml_path)
             tree = ET.parse(src_path)
-            if mode == "standard":
-                _merge_missing_en_labels(fd_en, tree, xml_path.name)
             for lb in tree.findall(".//label"):
                 dl = lb.attrib.get("devLabel", "")
                 if not dl:
@@ -466,7 +462,7 @@ def install_pack(
         tpl = root / tpl_rel
         if qp.exists():
             src_qp = prepare_target(qp)
-            template_qp = tpl if (mode == "pro" and tpl.exists()) else src_qp
+            template_qp = tpl if tpl.exists() else src_qp
             counts["qm_entries"] += rewrite_qm(
                 template_qp, qp, lambda _c, src, old: lookup(src) if src else old
             )
@@ -477,7 +473,7 @@ def install_pack(
     wp_dst = root / f"Neutron/UI/Base/Resources/Walkthrough/Configs/Strings/{locale}/resources.json"
     if wp_en.exists() and wp_dst.exists():
         src_wp = prepare_target(wp_dst)
-        en_data = json.loads((src_wp if mode == "pro" else wp_en).read_text(encoding="utf-8"))
+        en_data = json.loads(src_wp.read_text(encoding="utf-8"))
         ar_data = {k: (lookup(v) if isinstance(v, str) else v) for k, v in en_data.items()}
         _atomic_write_bytes(wp_dst, json.dumps(ar_data, ensure_ascii=False, indent=4).encode("utf-8"))
         counts["walkthrough"] = len(ar_data)
@@ -505,7 +501,7 @@ def install_pack(
     # Patches both the local fallback (FusionCDEHostApps) and live FCDR cache (%APPDATA%/Autodesk/Neutron Platform/fcdr)
     fcdr_files: dict[str, dict[str, str]] = {}
     if home_tab:
-        target_loc = "en" if mode == "pro" else "tr"
+        target_loc = "en"
         ht_js = find_home_tab_bundle(root)
         if ht_js is not None:
             src_ht = prepare_target(ht_js)

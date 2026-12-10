@@ -20,8 +20,8 @@
 
 > [!NOTE]
 > **ملاحظة حول النصوص السحابية وأمان النظام / Note on Cloud-Fetched Text & Windows Security:**  
-> بعض النصوص داخل Fusion 360 تُجلب مباشرةً عبر الإنترنت من خوادم Autodesk عبر HTTPS (مثل لوحة **Home Tab** الداخلية عند الاتصال بالإنترنت، والمساعد Autodesk Assistant، وإشعارات السحابة). تعريب هذه اللوحة السحابية بالكامل يتطلب اعتراض اتصال HTTPS (تثبيت شهادة جذرية محلية/بروكسي) أو حقن مكتبات DLL غير موقعة، وهو ما يتعارض مع **أمان ويندوز و Smart App Control**. هدف هذه الأداة هو البقاء **آمنةً قدر الإمكان وتجنّب تعديل بيانات النظام الحساسة**، ولذلك تبقى تلك النصوص السحابية المحدودة بالإنجليزية في نسخة **Pro** (أو بالتركية في نسخة **Standard**)، بينما تبقى القوائم الجانبية في الصفحة الرئيسية (`فتح...`، `جديد...`، `بلدي فيوجن`، `مشاريعنا`، `عينات`، `آخر فتح`) مُعرَّبة بالكامل مع تعريب الحزمة المحلية لصفحة البداية (`102` نص لوضع عدم الاتصال).  
-> *Some UI surfaces in Fusion 360 are fetched dynamically over HTTPS from Autodesk's servers when online (such as the inner **Home Tab** WebView, Autodesk Assistant, and cloud notifications). Forcing full translation on that online WebView would require HTTPS interception (local root CA/proxy) or injecting unsigned native DLLs, which conflicts with **Windows security and Smart App Control**. This tool's priority is staying **as safe as possible and avoiding system data modifications**, so those minimal cloud strings remain in English (**Pro**) or Turkish (**Standard**), while native Home controls (`Open...`, `New...`, `My Fusion`, `Our Projects`, `Samples`, `Last Opened`) and the local offline Home Tab bundle (`102` keys) are localized cleanly.*
+> هذه الأداة تهدف إلى **أمان النظام أولاً** وتجنّب أي تعديل حساس على بيانات النظام، لذلك تبقى النصوص السحابية المحدودة بالإنجليزية في كلتا النسختين (**Pro** و**Standard**)، بينما تبقى القوائم الجانبية في الصفحة الرئيسية (`فتح...`، `جديد...`، `بلدي فيوجن`، `مشاريعنا`، `عينات`، `آخر فتح`) مُعرَّبة بالكامل مع تعريب الحزمة المحلية لصفحة البداية (`102` نص لوضع عدم الاتصال).  
+> *Some UI surfaces in Fusion 360 are fetched dynamically over HTTPS from Autodesk's servers when online (such as the inner **Home Tab** WebView, Autodesk Assistant, and cloud notifications). Forcing full translation on that online WebView would require HTTPS interception (local root CA/proxy) or injecting unsigned native DLLs, which conflicts with **Windows security and Smart App Control**. This tool's priority is staying **as safe as possible and avoiding system data modifications**, so those minimal cloud strings remain cleanly in English in both **Pro** and **Standard**, while native Home controls (`Open...`, `New...`, `My Fusion`, `Our Projects`, `Samples`, `Last Opened`) and the local offline Home Tab bundle (`102` keys) are localized cleanly.*
 
 ---
 
@@ -29,11 +29,12 @@
 
 | الميزة / Feature | النسخة القياسية (**Standard**) | النسخة المعدّلة (**Pro — موصى بها**) |
 | :--- | :--- | :--- |
-| تعريب القوائم وأوامر التصميم والتصنيع | كامل | كامل |
+| تعريب قوائم التصميم والرسم والإلكترونيات والمواد | كامل (`en-US`) | كامل (`en-US`) |
+| تعريب بيئة التصنيع (**Manufacture / CAM360**) | تبقى **بالإنجليزية** (بدون تعديل DLL) | **كامل بالعربية** (عبر `NaNeuCAM10.dll`) |
 | تعريب صفحة البداية المحلية (**Home Tab — 102 نص لوضع عدم الاتصال**) | **مفعّل افتراضيًا** (مع خيار الإيقاف) | **مفعّل افتراضيًا** (مع خيار الإيقاف) |
 | تعديل ملفات البرنامج (`.dll`) | لا يُعدِّل أي ملف تنفيذي أو مكتبة | تعديل ديناميكي محلي وحيد في `NaNeuCAM10.dll` |
 | التوافق مع Smart App Control | متوافق 100% | قد يتطلب السماح للـ DLL المعدّل محليًا |
-| النصوص السحابية و ViewCube والمساعد | تظهر باللغة التركية | تظهر **بالإنجليزية** بدل التركية |
+| النصوص السحابية و ViewCube والمساعد | تظهر **بالإنجليزية** (لا توجد نصوص تركية) | تظهر **بالإنجليزية** (لا توجد نصوص تركية) |
 
 ---
 

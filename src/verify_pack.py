@@ -258,15 +258,16 @@ def check_packaged_zip_e2e() -> None:
             assert res1["status"] == "installed" and res1["mode"] == edition and res1["custom_terms_count"] == 1, res1
 
             if edition == "standard":
-                parsed = ET.parse(fix_root / "StringTable/tr-TR/Test10.xml")
+                parsed = ET.parse(fix_root / "StringTable/en-US/Test10.xml")
                 by_cn = {lb.attrib["commandName"]: lb.attrib["translation"] for lb in parsed.findall(".//label")}
                 assert by_cn["Extrude"] == "إكسترود (Extrude)", by_cn
                 assert by_cn["NewBtn"] == "مطابقة سمة النظام", by_cn
                 assert by_cn["ExtraNew"] == "استعادة الافتراضيات", by_cn
+                assert sha256_bytes((fix_root / "StringTable/tr-TR/Test10.xml").read_bytes()) == orig_xml_sha
                 assert sha256_bytes((fix_root / "Applications/CAM360/NaNeuCAM10.dll").read_bytes()) == orig_dll_sha
                 ht_txt = (fix_root / "FusionCDEHostApps/fusion-home-tab/5174.test.js").read_text(encoding="utf-8")
-                assert "ابدأ العمل" in ht_txt and "مرحبًا {userName}" in ht_txt, "Standard Home Tab tr block not patched"
-                assert "Start working" in ht_txt and "Çalışmaya başla" not in ht_txt, "Standard touched wrong Home Tab locale"
+                assert "ابدأ العمل" in ht_txt and "مرحبًا {userName}" in ht_txt, "Standard Home Tab en block not patched"
+                assert "Çalışmaya başla" in ht_txt and "Start working" not in ht_txt, "Standard touched wrong Home Tab locale"
             else:
                 parsed = ET.parse(fix_root / "StringTable/en-US/Test10.xml")
                 by_cn = {lb.attrib["commandName"]: lb.attrib["translation"] for lb in parsed.findall(".//label")}

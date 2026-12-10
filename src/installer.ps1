@@ -265,7 +265,7 @@ $radStandard.Checked = ($Mode -ne "pro")
 $grpMode.Controls.Add($radStandard)
 
 $lblStdNote = New-Object System.Windows.Forms.Label
-$lblStdNote.Text = "تستخدم خانة tr-TR مع بقاء الإنجليزية سليمة؛ النصوص السحابية و ViewCube تظهر بالتركية."
+$lblStdNote.Text = "تستخدم خانة en-US (بدون تعديل DLL): التصنيع CAM و ViewCube والسحابة بالإنجليزية."
 $lblStdNote.Font = New-Object System.Drawing.Font("Segoe UI", 9)
 $lblStdNote.ForeColor = $fgSub
 $lblStdNote.Location = New-Object System.Drawing.Point(34, 58)
@@ -281,7 +281,7 @@ $radPro.Checked = ($Mode -eq "pro")
 $grpMode.Controls.Add($radPro)
 
 $lblProNote = New-Object System.Windows.Forms.Label
-$lblProNote.Text = "تستخدم خانة en-US؛ أي نص غير معرّب أو سحابي (ViewCube والمساعد) يظهر بالإنجليزية."
+$lblProNote.Text = "تستخدم خانة en-US + تعريب التصنيع (CAM)؛ النصوص السحابية و ViewCube بالإنجليزية."
 $lblProNote.Font = New-Object System.Drawing.Font("Segoe UI", 9)
 $lblProNote.ForeColor = [System.Drawing.Color]::FromArgb(140, 215, 175)
 $lblProNote.Location = New-Object System.Drawing.Point(34, 118)
@@ -500,7 +500,7 @@ function Refresh-InstallStatus {
         $stJson = Invoke-ApplyPack -Action "status" -Root $script:CurrentRoot
         $st = $stJson | ConvertFrom-Json
         if ($st.installed -and $st.manifest) {
-            $mMode = if ($st.manifest.mode -eq "pro") { "Pro (en-US + DLL)" } else { "القياسية (tr-TR)" }
+            $mMode = if ($st.manifest.mode -eq "pro") { "Pro (en-US + CAM DLL)" } else { "القياسية (en-US بدون DLL)" }
             $cTerms = if ($null -ne $st.manifest.custom_terms_count) { $st.manifest.custom_terms_count } else { 0 }
             $lblCurrentState.Text = "التثبيت الحالي: مفعّل | النسخة: $mMode | مصطلحات مخصصة: $cTerms"
             $lblCurrentState.ForeColor = [System.Drawing.Color]::FromArgb(110, 230, 140)
