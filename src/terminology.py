@@ -283,10 +283,10 @@ TERMINOLOGY_CATALOG: list[dict[str, Any]] = [
     ),
     _term(
         "render", "Render", "التصنيع والمحاكاة", 104,
-        ["التصيير", "الإخراج الواقعي", "رندر (Render)"],
-        r"\brender(?:ing|ed|s)?\b", ["التصيير", "تصيير"],
+        ["المعالجة المرئية", "معالجة مرئية", "التصيير", "الإخراج الواقعي", "رندر (Render)"],
+        r"\brender(?:ing|ed|s)?\b", ["المعالجة المرئية", "معالجة مرئية", "التصيير", "تصيير"],
         workshop="رندر (Render)",
-        exact_templates={"Render": "{v}"},
+        exact_templates={"Render": "{v}", "RENDER": "{v}", "Rendering": "{v}"},
     ),
     _term(
         "simulation", "Simulation", "التصنيع والمحاكاة", 419,

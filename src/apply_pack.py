@@ -326,7 +326,8 @@ def install_pack(
         if neucam.exists() and not dll_skip_reason:
             src_dll = prepare_target(neucam)
             dll_bytes = src_dll.read_bytes()
-            if NEUCAM_EN_PATCH in neucam.read_bytes():
+            cur_dll = neucam.read_bytes()
+            if NEUCAM_HU_PATTERN not in cur_dll and NEUCAM_EN_PATCH in cur_dll:
                 finalize_target(neucam)
                 counts["dll_patched"] = True
             elif dll_bytes.count(NEUCAM_HU_PATTERN) == 1:
@@ -373,6 +374,19 @@ def install_pack(
                     counts["cam_messages"] += 1
             _atomic_write_xml(ff_tree, ff_en)
             finalize_target(ff_en)
+
+        cam_tr2 = root / "Applications/CAM360/translations/english_en.xml"
+        if cam_tr2.exists():
+            src_tr2 = prepare_target(cam_tr2)
+            ET.register_namespace("", CAM_NS)
+            t2 = ET.parse(src_tr2)
+            for msg in t2.findall(f".//{{{CAM_NS}}}message"):
+                name = msg.attrib.get("name", "")
+                if name:
+                    msg.text = lookup(name)
+                    counts["cam_messages"] += 1
+            _atomic_write_xml(t2, cam_tr2)
+            finalize_target(cam_tr2)
     else:
         cam_tr = root / "Applications/CAM360/Data/Translations/turkish_tr.xml"
         if cam_tr.exists():
@@ -407,6 +421,19 @@ def install_pack(
                     counts["cam_messages"] += 1
             _atomic_write_xml(tr_tree, ff_tr)
             finalize_target(ff_tr)
+
+        cam_tr2 = root / "Applications/CAM360/translations/turkish_tr.xml"
+        if cam_tr2.exists():
+            src_tr2 = prepare_target(cam_tr2)
+            ET.register_namespace("", CAM_NS)
+            t2 = ET.parse(src_tr2)
+            for msg in t2.findall(f".//{{{CAM_NS}}}message"):
+                name = msg.attrib.get("name", "")
+                if name:
+                    msg.text = lookup(name)
+                    counts["cam_messages"] += 1
+            _atomic_write_xml(t2, cam_tr2)
+            finalize_target(cam_tr2)
 
     # 3. FusionDocAcad StringTable/<locale>/*.xml
     fd_target = root / f"FusionDocStream/Autodesk/FusionDocAcad/StringTable/{locale}"
