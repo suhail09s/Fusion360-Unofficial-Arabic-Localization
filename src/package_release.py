@@ -34,8 +34,19 @@ def make_install_bat(default_mode: str) -> str:
         "    pause\r\n"
         "    exit /b 1\r\n"
         ")\r\n"
-        f"powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%~dp0data\\installer.ps1\" {mode_arg}%*\r\n"
-        "exit /b %ERRORLEVEL%\r\n"
+        "set \"PS_EXE=powershell.exe\"\r\n"
+        "if exist \"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" set \"PS_EXE=%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\r\n"
+        "set \"F360_DATA_DIR=%~dp0data\"\r\n"
+        "\"%PS_EXE%\" -NoProfile -Command \"Get-ChildItem -LiteralPath $env:F360_DATA_DIR -Recurse -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue\" >nul 2>&1\r\n"
+        f"\"%PS_EXE%\" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%~dp0data\\installer.ps1\" {mode_arg}%*\r\n"
+        "if errorlevel 1 (\r\n"
+        "    echo.\r\n"
+        "    echo [ERROR] Failed to launch or complete installer.ps1 ^(exit code %ERRORLEVEL%^).\r\n"
+        "    echo If Windows blocked the script, check SmartScreen or PowerShell ExecutionPolicy.\r\n"
+        "    pause\r\n"
+        "    exit /b %ERRORLEVEL%\r\n"
+        ")\r\n"
+        "exit /b 0\r\n"
     )
 
 
@@ -48,8 +59,18 @@ UNINSTALL_BAT = (
     "    pause\r\n"
     "    exit /b 1\r\n"
     ")\r\n"
-    "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%~dp0data\\installer.ps1\" -Uninstall %*\r\n"
-    "exit /b %ERRORLEVEL%\r\n"
+    "set \"PS_EXE=powershell.exe\"\r\n"
+    "if exist \"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" set \"PS_EXE=%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\r\n"
+    "set \"F360_DATA_DIR=%~dp0data\"\r\n"
+    "\"%PS_EXE%\" -NoProfile -Command \"Get-ChildItem -LiteralPath $env:F360_DATA_DIR -Recurse -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue\" >nul 2>&1\r\n"
+    "\"%PS_EXE%\" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%~dp0data\\installer.ps1\" -Uninstall %*\r\n"
+    "if errorlevel 1 (\r\n"
+    "    echo.\r\n"
+    "    echo [ERROR] Failed to launch or complete uninstaller ^(exit code %ERRORLEVEL%^).\r\n"
+    "    pause\r\n"
+    "    exit /b %ERRORLEVEL%\r\n"
+    ")\r\n"
+    "exit /b 0\r\n"
 )
 
 README_AR = """<details>

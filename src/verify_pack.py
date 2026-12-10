@@ -354,6 +354,71 @@ def check_packaged_zip_e2e() -> None:
         print(f"[PASS] Packaged {edition} ZIP E2E fixture test passed (install, PreviewPng, UpdateIfChanged, corrupt-backup guard, Force, uninstall, --restore)")
 
 
+def check_end_user_edge_cases() -> None:
+    import stat
+    live_root = find_fusion_root()
+    zp = ZIP_PATHS["standard"]
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        extract_dir = td_path / "pkg (user '1') تعريب"
+        with zipfile.ZipFile(zp, "r") as zf:
+            zf.extractall(extract_dir)
+
+        fix_root = _build_fixture(td_path, live_root)
+        # Remove StringTable/tr-TR to verify en-US-only Fusion installs still work
+        shutil.rmtree(fix_root / "StringTable/tr-TR")
+        # Mark target XML read-only
+        target_xml = fix_root / "StringTable/en-US/Test10.xml"
+        os.chmod(target_xml, stat.S_IREAD)
+
+        # Empty/corrupt options XML should not crash install
+        opt_xml = td_path / "NMachineSpecificOptions.xml"
+        opt_xml.write_bytes(b"")
+        bak_base = td_path / "backups"
+
+        # Simulate default US-English Windows cp1252 + bogus global PYTHONHOME
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "cp1252"
+        env.pop("PYTHONUTF8", None)
+        env["PYTHONHOME"] = r"C:\NonExistentPythonHome"
+
+        r = subprocess.run(
+            [
+                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(extract_dir / "data/installer.ps1"),
+                "-Silent", "-Mode", "standard",
+                "-FusionRoot", str(fix_root),
+                "-OptionsXml", str(opt_xml),
+                "-BackupBase", str(bak_base),
+                "-HomeTab",
+            ],
+            env=env, capture_output=True, text=True, encoding="utf-8",
+        )
+        assert r.returncode == 0, f"End-user edge case install failed:\nSTDOUT:\n{r.stdout}\nSTDERR:\n{r.stderr}"
+        res = json.loads(r.stdout.strip().splitlines()[-1])
+        assert res["status"] == "installed", res
+
+        # Verify read-only file was updated and can be restored cleanly
+        parsed = ET.parse(target_xml)
+        by_cn = {lb.attrib["commandName"]: lb.attrib["translation"] for lb in parsed.findall(".//label")}
+        assert by_cn["ExtraNew"] == "استعادة الافتراضيات", by_cn
+
+        r_un = subprocess.run(
+            [
+                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(extract_dir / "data/installer.ps1"),
+                "-Uninstall", "-Silent",
+                "-FusionRoot", str(fix_root),
+                "-OptionsXml", str(opt_xml),
+                "-BackupBase", str(bak_base),
+            ],
+            env=env, capture_output=True, text=True, encoding="utf-8", check=True,
+        )
+        assert json.loads(r_un.stdout.strip().splitlines()[-1])["status"] == "restored"
+        os.chmod(target_xml, stat.S_IWRITE)
+    print("[PASS] End-user edge cases passed (cp1252, bogus PYTHONHOME, read-only files, empty options XML, en-US-only, special-char path)")
+
+
 def check_bidi_and_checksums() -> None:
     from cad_glossary import protect_bidi_ltr_tokens
     sample = "حفظ ملف .f3d عبر Ctrl+S بسرعة"
@@ -383,4 +448,5 @@ if __name__ == "__main__":
         check_bidi_and_checksums()
         check_zip_and_bat_format()
         check_packaged_zip_e2e()
+        check_end_user_edge_cases()
         print("\nALL VERIFICATION GATES PASSED.")

@@ -5,12 +5,23 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
+for _stream_name in ("stdout", "stderr"):
+    _stream = getattr(sys, _stream_name, None)
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 if not (HERE / "terminology.py").exists() and (HERE.parent / "terminology.py").exists():
     sys.path.insert(0, str(HERE.parent))
 
@@ -24,9 +35,18 @@ NEUCAM_EN_ORIG = b"e\x00n\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x0
 NEUCAM_TR_PATCH = b"t\x00r\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
 
 
+def _clear_readonly(path: Path) -> None:
+    try:
+        if path.exists():
+            os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+    except OSError:
+        pass
+
+
 def _atomic_write_bytes(target: Path, data: bytes) -> None:
     tmp = target.with_name(target.name + ".tmp")
     try:
+        _clear_readonly(target)
         tmp.write_bytes(data)
         os.replace(tmp, target)
     except PermissionError as exc:
@@ -40,6 +60,7 @@ def _atomic_write_bytes(target: Path, data: bytes) -> None:
 def _atomic_write_xml(tree: ET.ElementTree, target: Path) -> None:
     tmp = target.with_name(target.name + ".tmp")
     try:
+        _clear_readonly(target)
         tree.write(tmp, encoding="utf-8", xml_declaration=True)
         os.replace(tmp, target)
     except PermissionError as exc:
@@ -62,21 +83,30 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _is_valid_fusion_root(p: Path) -> bool:
+    return p.is_dir() and (p / "Fusion360.exe").exists() and (
+        (p / "StringTable/en-US").exists() or (p / "StringTable/tr-TR").exists()
+    )
+
+
 def find_fusion_root(override: str | None = None) -> Path:
     if override:
         p = Path(override)
-        if not (p / "StringTable/tr-TR").exists():
+        if not ((p / "StringTable/en-US").exists() or (p / "StringTable/tr-TR").exists()):
             raise FileNotFoundError(f"Invalid Fusion root: {p}")
         return p
-    prod_base = Path(os.environ.get("LOCALAPPDATA", "")) / "Autodesk/webdeploy/production"
-    if not prod_base.exists():
-        raise FileNotFoundError(f"Autodesk webdeploy directory not found: {prod_base}")
-    candidates = [
-        d for d in prod_base.iterdir()
-        if d.is_dir() and (d / "Fusion360.exe").exists() and (d / "StringTable/tr-TR").exists()
-    ]
+    search_bases = []
+    for env_var in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"):
+        val = os.environ.get(env_var, "")
+        if val:
+            search_bases.append(Path(val) / "Autodesk/webdeploy/production")
+    candidates = []
+    for prod_base in search_bases:
+        if prod_base.exists():
+            candidates.extend(d for d in prod_base.iterdir() if _is_valid_fusion_root(d))
     if not candidates:
-        raise FileNotFoundError(f"Could not locate Fusion 360 under {prod_base}")
+        checked = ", ".join(str(b) for b in search_bases)
+        raise FileNotFoundError(f"Could not locate Fusion 360 under: {checked}")
     candidates.sort(key=lambda p: (p / "Fusion360.exe").stat().st_mtime, reverse=True)
     return candidates[0]
 
@@ -106,10 +136,29 @@ def _merge_missing_en_labels(en_dir: Path, tr_tree: ET.ElementTree, filename: st
             existing.add(cn)
 
 
+def _read_xml_text_resilient(path: Path) -> str:
+    raw = path.read_bytes()
+    if not raw.strip():
+        return ""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("utf-16")
+
+
 def _set_user_language(options_xml: Path, lang_code: str | None) -> str:
     """Set userLanguageOptionId Value (or remove if lang_code is None). Returns prior value."""
-    text = options_xml.read_bytes().decode("utf-16")
-    opt_root = ET.fromstring(text)
+    text = _read_xml_text_resilient(options_xml)
+    if not text:
+        return ""
+    try:
+        opt_root = ET.fromstring(text)
+    except ET.ParseError:
+        return ""
     bs = opt_root.find("BootstrapOptionsGroup")
     if bs is None:
         if lang_code is None:
@@ -233,10 +282,14 @@ def install_pack(
     prev_lang = ""
     opt_source = opt_bak if opt_bak.exists() else options_xml
     if opt_source.exists():
-        text = opt_source.read_bytes().decode("utf-16")
-        bs = ET.fromstring(text).find("BootstrapOptionsGroup")
-        if bs is not None and bs.find("userLanguageOptionId") is not None:
-            prev_lang = bs.find("userLanguageOptionId").attrib.get("Value", "")
+        try:
+            text = _read_xml_text_resilient(opt_source)
+            if text:
+                bs = ET.fromstring(text).find("BootstrapOptionsGroup")
+                if bs is not None and bs.find("userLanguageOptionId") is not None:
+                    prev_lang = bs.find("userLanguageOptionId").attrib.get("Value", "")
+        except ET.ParseError:
+            prev_lang = ""
 
     manifest_files: dict[str, dict[str, str]] = {}
     created_files: list[str] = []
@@ -274,6 +327,7 @@ def install_pack(
 
     counts = {"xml_labels": 0, "cam_messages": 0, "qm_entries": 0, "walkthrough": 0, "home_tab": 0, "splash": 0, "dll_patched": False}
     dll_skip_reason = ""
+    warnings: list[str] = []
 
     # Pre-flight NaNeuCAM10.dll compatibility check before touching any Fusion files
     if mode == "pro":
@@ -446,34 +500,36 @@ def install_pack(
     if options_xml.exists():
         _set_user_language(options_xml, locale)
 
-    # 7. Optional Home Tab JS locale JSON patching (Standard: tr, Pro: en)
-    # Patches both the local fallback (FusionCDEHostApps) and live FCDR cache (%APPDATA%/Autodesk/Neutron Platform/fcdr)
+    # 7. Optional Home Tab JS locale JSON patching
     fcdr_files: dict[str, dict[str, str]] = {}
     if home_tab:
-        target_loc = "en"
-        ht_js = find_home_tab_bundle(root)
-        if ht_js is not None:
-            src_ht = prepare_target(ht_js)
-            patched_ht, ht_cnt = patch_home_tab_bytes(src_ht.read_bytes(), target_locale=target_loc)
-            if ht_cnt > 0:
-                _atomic_write_bytes(ht_js, patched_ht)
-                finalize_target(ht_js)
-                counts["home_tab"] = ht_cnt
+        try:
+            target_loc = "en"
+            ht_js = find_home_tab_bundle(root)
+            if ht_js is not None:
+                src_ht = prepare_target(ht_js)
+                patched_ht, ht_cnt = patch_home_tab_bytes(src_ht.read_bytes(), target_locale=target_loc)
+                if ht_cnt > 0:
+                    _atomic_write_bytes(ht_js, patched_ht)
+                    finalize_target(ht_js)
+                    counts["home_tab"] = ht_cnt
 
-        appdata_dir = os.environ.get("APPDATA", "")
-        fcdr_base = Path(appdata_dir) / "Autodesk/Neutron Platform/fcdr" if appdata_dir else None
-        for fcdr_js in find_fcdr_home_tab_bundles(fcdr_base):
-            rel_f = fcdr_js.relative_to(fcdr_base).as_posix()
-            bak_f = bak_dir / "_fcdr" / rel_f
-            if not bak_f.exists():
-                bak_f.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(fcdr_js, bak_f)
-            fcdr_files[rel_f] = {"orig_sha256": sha256_file(bak_f)}
-            patched_f, f_cnt = patch_home_tab_bytes(bak_f.read_bytes(), target_locale=target_loc)
-            if f_cnt > 0:
-                _atomic_write_bytes(fcdr_js, patched_f)
-                fcdr_files[rel_f]["installed_sha256"] = sha256_file(fcdr_js)
-                counts["home_tab"] = max(counts["home_tab"], f_cnt)
+            appdata_dir = os.environ.get("APPDATA", "")
+            fcdr_base = Path(appdata_dir) / "Autodesk/Neutron Platform/fcdr" if appdata_dir else None
+            for fcdr_js in find_fcdr_home_tab_bundles(fcdr_base):
+                rel_f = fcdr_js.relative_to(fcdr_base).as_posix()
+                bak_f = bak_dir / "_fcdr" / rel_f
+                if not bak_f.exists():
+                    bak_f.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(fcdr_js, bak_f)
+                fcdr_files[rel_f] = {"orig_sha256": sha256_file(bak_f)}
+                patched_f, f_cnt = patch_home_tab_bytes(bak_f.read_bytes(), target_locale=target_loc)
+                if f_cnt > 0:
+                    _atomic_write_bytes(fcdr_js, patched_f)
+                    fcdr_files[rel_f]["installed_sha256"] = sha256_file(fcdr_js)
+                    counts["home_tab"] = max(counts["home_tab"], f_cnt)
+        except Exception as exc:
+            warnings.append(f"home_tab_skipped: {exc}")
 
     # 8. Optional local-only Arabic splash overlay (zero Autodesk images stored in repo)
     if splash:
@@ -496,8 +552,11 @@ def install_pack(
                     json.dump(targets, tf, ensure_ascii=False)
                     tf_path = tf.name
                 try:
+                    ps_exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+                    if not Path(ps_exe).exists():
+                        ps_exe = "powershell.exe"
                     subprocess.run(
-                        ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
+                        [ps_exe, "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
                          "-File", str(splash_ps1), "-TargetsJson", tf_path],
                         check=True,
                         capture_output=True,
@@ -506,6 +565,8 @@ def install_pack(
                     for item in targets:
                         finalize_target(Path(item["dst"]))
                     counts["splash"] = len(targets)
+                except Exception as exc:
+                    warnings.append(f"splash_skipped: {exc}")
                 finally:
                     Path(tf_path).unlink(missing_ok=True)
 
@@ -522,6 +583,7 @@ def install_pack(
         "prefs_sha256": prefs_hash,
         "custom_terms_count": len(prefs),
         "dll_skip_reason": dll_skip_reason,
+        "warnings": warnings,
         "prev_user_language": prev_lang,
         "counts": counts,
         "files": manifest_files,
@@ -552,6 +614,7 @@ def uninstall_pack(
             dst = root / rel
             if bak.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True)
+                _clear_readonly(dst)
                 shutil.copy2(bak, dst)
                 restored += 1
         appdata_dir = os.environ.get("APPDATA", "")
@@ -561,11 +624,13 @@ def uninstall_pack(
                 bak_f = bak_dir / "_fcdr" / rel_f
                 dst_f = fcdr_base / rel_f
                 if bak_f.exists() and dst_f.parent.exists():
+                    _clear_readonly(dst_f)
                     shutil.copy2(bak_f, dst_f)
                     restored += 1
         for rel in manifest.get("created_files", []):
             created = root / rel
             if created.exists():
+                _clear_readonly(created)
                 created.unlink()
         prev_lang = manifest.get("prev_user_language", "")
         if options_xml.exists():

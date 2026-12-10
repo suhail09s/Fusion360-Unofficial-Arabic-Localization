@@ -19,6 +19,11 @@
 )
 
 $ErrorActionPreference = "Stop"
+try {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    [Console]::InputEncoding = [System.Text.Encoding]::UTF8
+} catch {}
+
 $DataDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $DataDir
 $ApplyScript = Join-Path $DataDir "apply_pack.py"
@@ -27,17 +32,43 @@ if (-not $PrefsJson) {
     $PrefsJson = Join-Path $env:LOCALAPPDATA "Fusion360-Arabic\terminology_prefs.json"
 }
 
+function Test-SmartAppControlEnforced {
+    try {
+        $reg = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy" -Name "VerifiedAndReputablePolicyState" -ErrorAction SilentlyContinue
+        if ($reg -and [int]$reg.VerifiedAndReputablePolicyState -eq 1) { return $true }
+    } catch {}
+    return $false
+}
+
+function Test-ValidFusionRoot {
+    param([string]$PathToCheck)
+    if (-not $PathToCheck) { return $false }
+    if (-not (Test-Path (Join-Path $PathToCheck "Fusion360.exe"))) { return $false }
+    return (Test-Path (Join-Path $PathToCheck "StringTable\en-US")) -or (Test-Path (Join-Path $PathToCheck "StringTable\tr-TR"))
+}
+
 function Find-FusionRoot {
     param([string]$Override)
-    if ($Override -and (Test-Path (Join-Path $Override "StringTable\tr-TR"))) {
+    if ($Override -and (Test-ValidFusionRoot $Override)) {
         return $Override
     }
-    $prodBase = Join-Path $env:LOCALAPPDATA "Autodesk\webdeploy\production"
-    if (-not (Test-Path $prodBase)) { return $null }
-    $dirs = Get-ChildItem -Path $prodBase -Directory -ErrorAction SilentlyContinue |
-        Where-Object { (Test-Path (Join-Path $_.FullName "Fusion360.exe")) -and (Test-Path (Join-Path $_.FullName "StringTable\tr-TR")) } |
-        Sort-Object { (Get-Item (Join-Path $_.FullName "Fusion360.exe")).LastWriteTime } -Descending
-    if ($dirs.Count -gt 0) { return $dirs[0].FullName }
+    $bases = @()
+    foreach ($rootEnv in @($env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData)) {
+        if ($rootEnv) {
+            $bases += (Join-Path $rootEnv "Autodesk\webdeploy\production")
+        }
+    }
+    $dirs = @()
+    foreach ($prodBase in $bases) {
+        if (Test-Path $prodBase) {
+            $dirs += Get-ChildItem -Path $prodBase -Directory -ErrorAction SilentlyContinue |
+                Where-Object { Test-ValidFusionRoot $_.FullName }
+        }
+    }
+    if ($dirs.Count -gt 0) {
+        $sorted = $dirs | Sort-Object { (Get-Item (Join-Path $_.FullName "Fusion360.exe")).LastWriteTime } -Descending
+        return $sorted[0].FullName
+    }
     return $null
 }
 
@@ -47,8 +78,10 @@ function Find-PythonExe {
         $bundled = Join-Path $Root "Python\python.exe"
         if (Test-Path $bundled) { return $bundled }
     }
-    $cmd = Get-Command python -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
+    $cmds = Get-Command python -All -ErrorAction SilentlyContinue | Where-Object {
+        $_.Source -and ($_.Source -notmatch '\\WindowsApps\\python(\d+(\.\d+)?)?\.exe$')
+    }
+    if ($cmds) { return ($cmds | Select-Object -First 1).Source }
     return $null
 }
 
@@ -76,7 +109,15 @@ function Invoke-ApplyPack {
     if ($UseSplash) { $argsList += "--splash" }
     if ($UpdateIfChanged) { $argsList += "--update-if-changed" }
 
+    $prevPyPath = $env:PYTHONPATH
+    $prevPyHome = $env:PYTHONHOME
+    $prevPyUtf8 = $env:PYTHONUTF8
+    $prevPyIo   = $env:PYTHONIOENCODING
     $env:PYTHONPATH = if (Test-Path (Join-Path $DataDir "terminology.py")) { $DataDir } else { $RepoRoot }
+    Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
+    $env:PYTHONUTF8 = "1"
+    $env:PYTHONIOENCODING = "utf-8"
+
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
@@ -84,6 +125,10 @@ function Invoke-ApplyPack {
         $code = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $prevEap
+        if ($null -ne $prevPyPath) { $env:PYTHONPATH = $prevPyPath } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+        if ($null -ne $prevPyHome) { $env:PYTHONHOME = $prevPyHome }
+        if ($null -ne $prevPyUtf8) { $env:PYTHONUTF8 = $prevPyUtf8 } else { Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue }
+        if ($null -ne $prevPyIo)   { $env:PYTHONIOENCODING = $prevPyIo } else { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue }
     }
     if ($code -ne 0) {
         throw ($out -join "`n")
@@ -101,14 +146,21 @@ function Load-TerminologyCatalog {
     $py = Find-PythonExe -Root $Root
     if ($py -and (Test-Path $termPy)) {
         $pyParent = Split-Path -Parent $termPy
+        $prevPyPath = $env:PYTHONPATH
+        $prevPyHome = $env:PYTHONHOME
         $env:PYTHONPATH = $pyParent
+        Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
         $tmpCat = [System.IO.Path]::GetTempFileName()
+        $env:F360_CAT_OUT = $tmpCat
         try {
-            & $py -c "from pathlib import Path; import terminology; terminology.export_catalog_json(Path(r'$tmpCat'))" | Out-Null
+            & $py -c "import os; from pathlib import Path; import terminology; terminology.export_catalog_json(Path(os.environ['F360_CAT_OUT']))" | Out-Null
             if ($LASTEXITCODE -eq 0 -and (Test-Path $tmpCat)) {
                 return ([System.IO.File]::ReadAllText($tmpCat, [System.Text.Encoding]::UTF8) | ConvertFrom-Json).terms
             }
         } finally {
+            Remove-Item Env:F360_CAT_OUT -ErrorAction SilentlyContinue
+            if ($null -ne $prevPyPath) { $env:PYTHONPATH = $prevPyPath } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+            if ($null -ne $prevPyHome) { $env:PYTHONHOME = $prevPyHome }
             Remove-Item $tmpCat -ErrorAction SilentlyContinue
         }
     }
@@ -283,10 +335,16 @@ $radPro.Size = New-Object System.Drawing.Size(560, 26)
 $radPro.Checked = ($Mode -eq "pro")
 $grpMode.Controls.Add($radPro)
 
+$script:SacEnforced = Test-SmartAppControlEnforced
 $lblProNote = New-Object System.Windows.Forms.Label
-$lblProNote.Text = "تستخدم خانة en-US + تعريب التصنيع (CAM)؛ النصوص السحابية و ViewCube بالإنجليزية."
+if ($script:SacEnforced) {
+    $lblProNote.Text = "تنبيه: Smart App Control مفعّل على جهازك وقد يمنع NaNeuCAM10.dll المعدّل (يُفضّل Standard)."
+    $lblProNote.ForeColor = [System.Drawing.Color]::FromArgb(255, 195, 110)
+} else {
+    $lblProNote.Text = "تستخدم خانة en-US + تعريب التصنيع (CAM)؛ النصوص السحابية و ViewCube بالإنجليزية."
+    $lblProNote.ForeColor = [System.Drawing.Color]::FromArgb(140, 215, 175)
+}
 $lblProNote.Font = New-Object System.Drawing.Font("Segoe UI", 9)
-$lblProNote.ForeColor = [System.Drawing.Color]::FromArgb(140, 215, 175)
 $lblProNote.Location = New-Object System.Drawing.Point(34, 118)
 $lblProNote.Size = New-Object System.Drawing.Size(540, 24)
 $grpMode.Controls.Add($lblProNote)
@@ -697,52 +755,12 @@ $btnPresetWorkshop.Add_Click({
     }
 })
 
-$btnExportTerms.Add_Click({
-    Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
-    $sfd = New-Object System.Windows.Forms.SaveFileDialog
-    $sfd.Filter = "JSON Files (*.json)|*.json"
-    $sfd.FileName = "fusion360-arabic-terminology.json"
-    if ($sfd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        Copy-Item -Path $PrefsJson -Destination $sfd.FileName -Force
-        [System.Windows.Forms.MessageBox]::Show("تم تصدير ملف المصطلحات بنجاح.", "تصدير") | Out-Null
-    }
-})
-
-$btnImportTerms.Add_Click({
-    $ofd = New-Object System.Windows.Forms.OpenFileDialog
-    $ofd.Filter = "JSON Files (*.json)|*.json"
-    if ($ofd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        try {
-            $raw = [System.IO.File]::ReadAllText($ofd.FileName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-            $script:SuppressTermEvents = $true
-            $script:UserPrefs.Clear()
-            foreach ($p in $raw.PSObject.Properties) {
-                $script:UserPrefs[$p.Name] = [string]$p.Value
-            }
-            foreach ($item in $script:TermRows) {
-                $tid = $item.Term.id
-                $val = if ($script:UserPrefs.ContainsKey($tid)) { $script:UserPrefs[$tid] } else { [string]$item.Term.default }
-                $idx = $item.Combo.Items.IndexOf($val)
-                $item.Combo.SelectedIndex = if ($idx -ge 0) { $idx } else { 0 }
-                $item.Panel.BackColor = if ($val -ne $item.Term.default) { $bgRowMod } else { $bgRow }
-            }
-            Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
-            Update-TermSummary
-            [System.Windows.Forms.MessageBox]::Show("تم استيراد ملف المصطلحات بنجاح.", "استيراد") | Out-Null
-        } catch {
-            [System.Windows.Forms.MessageBox]::Show("تعذر قراءة ملف JSON المختار.", "خطأ") | Out-Null
-        } finally {
-            $script:SuppressTermEvents = $false
-        }
-    }
-})
-
 $btnBrowse.Add_Click({
     $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
     $dlg.Description = "اختر مجلد إصدار Fusion 360 (يحتوي على Fusion360.exe ومجلد StringTable)"
     if ($script:CurrentRoot -and (Test-Path $script:CurrentRoot)) { $dlg.SelectedPath = $script:CurrentRoot }
     if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        if (Test-Path (Join-Path $dlg.SelectedPath "StringTable\tr-TR")) {
+        if (Test-ValidFusionRoot $dlg.SelectedPath) {
             $script:CurrentRoot = $dlg.SelectedPath
             $txtPath.Text = $script:CurrentRoot
             $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(120, 200, 255)
@@ -750,7 +768,7 @@ $btnBrowse.Add_Click({
             Refresh-InstallStatus
         } else {
             [System.Windows.Forms.MessageBox]::Show(
-                "المجلد المختار لا يحتوي على ملفات لغة Fusion 360 (StringTable\tr-TR).",
+                "المجلد المختار لا يحتوي على ملفات Fusion 360 (Fusion360.exe ومجلد StringTable).",
                 "مسار غير صالح",
                 [System.Windows.Forms.MessageBoxButtons]::OK,
                 [System.Windows.Forms.MessageBoxIcon]::Warning
@@ -773,7 +791,7 @@ $btnOpenBackup.Add_Click({
 })
 
 function Sync-AutoUpdateTask {
-    param([bool]$Enable, [string]$SelectedMode, [bool]$UseRtl, [bool]$UseHome)
+    param([bool]$Enable, [string]$SelectedMode, [bool]$UseRtl, [bool]$UseHome, [bool]$UseSplash = $false)
     $taskName = "Fusion360-Arabic-AutoUpdate"
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
@@ -783,23 +801,36 @@ function Sync-AutoUpdateTask {
             if ($LASTEXITCODE -eq 0) {
                 & schtasks.exe /Delete /TN $taskName /F >$null 2>$null
             }
-            return
+            return $true
         }
         $extra = @("-Silent", "-UpdateIfChanged", "-Mode", $SelectedMode)
         if ($UseRtl) { $extra += "-Rtl" }
         if ($UseHome) { $extra += "-HomeTab" }
-        $cmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($extra -join " ")
+        if ($UseSplash) { $extra += "-Splash" }
+        $psExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+        if (-not (Test-Path $psExe)) { $psExe = "powershell.exe" }
+        $cmd = "`"$psExe`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($extra -join " ")
         & schtasks.exe /Create /TN $taskName /SC ONLOGON /F /TR $cmd >$null 2>$null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
     } finally {
         $ErrorActionPreference = $prevEap
     }
 }
 
 function Check-RunningFusion {
-    $running = Get-Process -Name "Fusion360","AcCoreConsole" -ErrorAction SilentlyContinue
+    $procNames = @("Fusion360","AcCoreConsole","QtWebEngineProcess","AdCefWebBrowser","FusionLauncher","Streamer")
+    $running = Get-Process -Name $procNames -ErrorAction SilentlyContinue
     if ($running) {
+        $hasStreamer = $running | Where-Object { $_.ProcessName -eq "Streamer" }
+        $msg = if ($hasStreamer) {
+            "برنامج Fusion 360 أو مثبّت التحديثات (Streamer) قيد التشغيل حاليًا. يُفضّل إغلاقهما قبل التعديل. هل تريد إغلاقهما الآن؟"
+        } else {
+            "برنامج Fusion 360 قيد التشغيل حاليًا. يُفضَّل إغلاقه قبل التعديل لتجنب قفل الملفات. هل تريد إغلاقه الآن؟"
+        }
         $ans = [System.Windows.Forms.MessageBox]::Show(
-            "برنامج Fusion 360 قيد التشغيل حاليًا. يُفضَّل إغلاقه قبل التعديل لتجنب قفل الملفات. هل تريد إغلاقه الآن؟",
+            $msg,
             "Fusion 360 قيد التشغيل",
             [System.Windows.Forms.MessageBoxButtons]::YesNo,
             [System.Windows.Forms.MessageBoxIcon]::Warning,
@@ -808,7 +839,10 @@ function Check-RunningFusion {
         )
         if ($ans -eq [System.Windows.Forms.DialogResult]::Yes) {
             $running | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 2
+            for ($i = 0; $i -lt 10; $i++) {
+                Start-Sleep -Milliseconds 500
+                if (-not (Get-Process -Name $procNames -ErrorAction SilentlyContinue)) { break }
+            }
             return $true
         }
         return $false
@@ -821,6 +855,18 @@ $btnInstall.Add_Click({
         [System.Windows.Forms.MessageBox]::Show("يرجى تحديد مجلد Fusion 360 أولاً.", "تنبيه") | Out-Null
         return
     }
+    $selectedMode = if ($radPro.Checked) { "pro" } else { "standard" }
+    if ($selectedMode -eq "pro" -and $script:SacEnforced) {
+        $sacAsk = [System.Windows.Forms.MessageBox]::Show(
+            "ميزة Smart App Control مفعّلة في Windows 11 على جهازك وقد تمنع تحميل NaNeuCAM10.dll بعد تعديله.`nيُنصح باستخدام النسخة القياسية Standard. هل تريد المتابعة بنسخة Pro على أي حال؟",
+            "تحذير Smart App Control",
+            [System.Windows.Forms.MessageBoxButtons]::YesNo,
+            [System.Windows.Forms.MessageBoxIcon]::Warning,
+            [System.Windows.Forms.MessageBoxDefaultButton]::Button2,
+            [System.Windows.Forms.MessageBoxOptions]::RightAlign -bor [System.Windows.Forms.MessageBoxOptions]::RtlReading
+        )
+        if ($sacAsk -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+    }
     if (-not (Check-RunningFusion)) { return }
     Save-UserPrefs -Prefs $script:UserPrefs -Catalog $script:Catalog
     $btnInstall.Enabled = $false
@@ -828,7 +874,6 @@ $btnInstall.Add_Click({
     $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(120, 200, 255)
     $statusLbl.Text = "جارٍ تطبيق حزمة اللغة العربية والمصطلحات المختارة..."
     $form.Refresh()
-    $selectedMode = if ($radPro.Checked) { "pro" } else { "standard" }
     $useHome = $chkHomeTab.Checked
     $useSplash = $chkSplash.Checked
     try {
@@ -859,7 +904,7 @@ $btnInstall.Add_Click({
                 throw
             }
         }
-        Sync-AutoUpdateTask -Enable:$chkAutoUpdate.Checked -SelectedMode $selectedMode -UseRtl:$chkRtl.Checked -UseHome:$useHome
+        [void](Sync-AutoUpdateTask -Enable:$chkAutoUpdate.Checked -SelectedMode $selectedMode -UseRtl:$chkRtl.Checked -UseHome:$useHome -UseSplash:$useSplash)
         $resObj = $null
         try { $resObj = ($jsonOut -split "`n" | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1) | ConvertFrom-Json } catch {}
         $covText = if ($resObj -and $resObj.counts) {
@@ -891,7 +936,7 @@ $btnUninstall.Add_Click({
     $form.Refresh()
     try {
         $jsonOut = Invoke-ApplyPack -Action "uninstall" -Root $script:CurrentRoot
-        Sync-AutoUpdateTask -Enable:$false -SelectedMode "standard" -UseRtl:$false -UseHome:$false
+        [void](Sync-AutoUpdateTask -Enable:$false -SelectedMode "standard" -UseRtl:$false -UseHome:$false -UseSplash:$false)
         $statusLbl.ForeColor = [System.Drawing.Color]::FromArgb(110, 230, 140)
         $statusLbl.Text = "تمت استعادة الإعدادات والملفات الأصلية بنجاح."
         Refresh-InstallStatus
