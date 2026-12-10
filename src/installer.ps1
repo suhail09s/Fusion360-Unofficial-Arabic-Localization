@@ -6,7 +6,7 @@
     [switch]$Force,
     [switch]$UpdateIfChanged,
     [ValidateSet("standard", "pro")]
-    [string]$Mode = "standard",
+    [string]$Mode = "pro",
     [string]$FusionRoot = "",
     [string]$OptionsXml = "",
     [string]$BackupBase = "",
@@ -312,7 +312,7 @@ $grpMode.Size = New-Object System.Drawing.Size(592, 162)
 $tabInstall.Controls.Add($grpMode)
 
 $radStandard = New-Object System.Windows.Forms.RadioButton
-$radStandard.Text = "النسخة القياسية Standard (بدون تعديل ملفات DLL — آمنة مع Smart App Control)"
+$radStandard.Text = "النسخة الآمنة / المحدودة Safe (بدون تعديل DLL — متوافقة مع Smart App Control)"
 $radStandard.Font = New-Object System.Drawing.Font("Segoe UI", 10)
 $radStandard.Location = New-Object System.Drawing.Point(16, 30)
 $radStandard.Size = New-Object System.Drawing.Size(560, 26)
@@ -320,7 +320,7 @@ $radStandard.Checked = ($Mode -ne "pro")
 $grpMode.Controls.Add($radStandard)
 
 $lblStdNote = New-Object System.Windows.Forms.Label
-$lblStdNote.Text = "تستخدم خانة en-US (بدون تعديل DLL): التصنيع CAM و ViewCube والسحابة بالإنجليزية."
+$lblStdNote.Text = "الفرق الوحيد: تبقى بيئة التصنيع (Manufacture) بالإنجليزية؛ باقي القوائم معرّبة بالكامل."
 $lblStdNote.Font = New-Object System.Drawing.Font("Segoe UI", 9)
 $lblStdNote.ForeColor = $fgSub
 $lblStdNote.Location = New-Object System.Drawing.Point(34, 58)
@@ -328,7 +328,7 @@ $lblStdNote.Size = New-Object System.Drawing.Size(540, 22)
 $grpMode.Controls.Add($lblStdNote)
 
 $radPro = New-Object System.Windows.Forms.RadioButton
-$radPro.Text = "النسخة المعدّلة Pro (تعديل NaNeuCAM10.dll فقط — موصى بها)"
+$radPro.Text = "النسخة الكاملة Complete (تعريب كامل يشمل التصنيع عبر NaNeuCAM10.dll — افتراضي)"
 $radPro.Font = New-Object System.Drawing.Font("Segoe UI", 10)
 $radPro.Location = New-Object System.Drawing.Point(16, 90)
 $radPro.Size = New-Object System.Drawing.Size(560, 26)
@@ -338,10 +338,10 @@ $grpMode.Controls.Add($radPro)
 $script:SacEnforced = Test-SmartAppControlEnforced
 $lblProNote = New-Object System.Windows.Forms.Label
 if ($script:SacEnforced) {
-    $lblProNote.Text = "تنبيه: Smart App Control مفعّل على جهازك وقد يمنع NaNeuCAM10.dll المعدّل (يُفضّل Standard)."
+    $lblProNote.Text = "تنبيه: Smart App Control مفعّل وقد يمنع NaNeuCAM10.dll المعدّل (يُفضّل الآمنة / المحدودة)."
     $lblProNote.ForeColor = [System.Drawing.Color]::FromArgb(255, 195, 110)
 } else {
-    $lblProNote.Text = "تستخدم خانة en-US + تعريب التصنيع (CAM)؛ النصوص السحابية و ViewCube بالإنجليزية."
+    $lblProNote.Text = "الفرق الوحيد عن الآمنة: تعريب بيئة التصنيع (Manufacture)؛ ViewCube والسحابة بالإنجليزية دائمًا."
     $lblProNote.ForeColor = [System.Drawing.Color]::FromArgb(140, 215, 175)
 }
 $lblProNote.Font = New-Object System.Drawing.Font("Segoe UI", 9)
@@ -569,7 +569,7 @@ function Refresh-InstallStatus {
         $stJson = Invoke-ApplyPack -Action "status" -Root $script:CurrentRoot
         $st = $stJson | ConvertFrom-Json
         if ($st.installed -and $st.manifest) {
-            $mMode = if ($st.manifest.mode -eq "pro") { "Pro (en-US + CAM DLL)" } else { "القياسية (en-US بدون DLL)" }
+            $mMode = if ($st.manifest.mode -eq "pro") { "الكاملة (Complete + CAM DLL)" } else { "الآمنة / المحدودة (Safe بدون DLL)" }
             $cTerms = if ($null -ne $st.manifest.custom_terms_count) { $st.manifest.custom_terms_count } else { 0 }
             $lblCurrentState.Text = "التثبيت الحالي: مفعّل | النسخة: $mMode | مصطلحات مخصصة: $cTerms"
             $lblCurrentState.ForeColor = [System.Drawing.Color]::FromArgb(110, 230, 140)
@@ -858,7 +858,7 @@ $btnInstall.Add_Click({
     $selectedMode = if ($radPro.Checked) { "pro" } else { "standard" }
     if ($selectedMode -eq "pro" -and $script:SacEnforced) {
         $sacAsk = [System.Windows.Forms.MessageBox]::Show(
-            "ميزة Smart App Control مفعّلة في Windows 11 على جهازك وقد تمنع تحميل NaNeuCAM10.dll بعد تعديله.`nيُنصح باستخدام النسخة القياسية Standard. هل تريد المتابعة بنسخة Pro على أي حال؟",
+            "ميزة Smart App Control مفعّلة في Windows 11 على جهازك وقد تمنع تحميل NaNeuCAM10.dll بعد تعديله.`nيُنصح باختيار النسخة الآمنة / المحدودة (Safe). هل تريد المتابعة بالنسخة الكاملة على أي حال؟",
             "تحذير Smart App Control",
             [System.Windows.Forms.MessageBoxButtons]::YesNo,
             [System.Windows.Forms.MessageBoxIcon]::Warning,

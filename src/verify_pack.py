@@ -18,8 +18,7 @@ from qm_codec import extract_sources
 WORKSPACE = Path(__file__).resolve().parent.parent
 HASH_KEY_RE = re.compile(r"^[0-9a-f]{16}$")
 ZIP_PATHS = {
-    "standard": WORKSPACE / "dist/Fusion360-Arabic-Standard.zip",
-    "pro": WORKSPACE / "dist/Fusion360-Arabic-Pro.zip",
+    "package": WORKSPACE / "dist/Fusion360-Arabic.zip",
 }
 NEUCAM_EN_ORIG = b"e\x00n\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
 NEUCAM_TR_PATCH = b"t\x00r\x00\x00\x00\x00\x00\x00\x00\x00\x00e\x00n\x00-\x00U\x00S\x00"
@@ -97,7 +96,7 @@ def check_zip_and_bat_format() -> None:
                     raise AssertionError(f"{edition}/{bat_name} is not pure ASCII: {exc}") from exc
                 assert b"\r\n" in raw and b"\n" not in raw.replace(b"\r\n", b""), f"{edition}/{bat_name} must use CRLF"
                 if bat_name == "Install-Arabic.bat":
-                    assert f"-Mode {edition}" in txt, f"{edition}/Install-Arabic.bat missing -Mode {edition}"
+                    assert "-Mode pro" in txt, f"{edition}/Install-Arabic.bat missing default -Mode pro"
 
             ps1_raw = zf.read("data/installer.ps1")
             assert ps1_raw.startswith(b"\xef\xbb\xbf") and not ps1_raw.startswith(b"\xef\xbb\xbf\xef\xbb\xbf"), (
@@ -185,7 +184,8 @@ def _build_fixture(td_path: Path, live_root: Path) -> Path:
 
 def check_packaged_zip_e2e() -> None:
     live_root = find_fusion_root()
-    for edition, zp in ZIP_PATHS.items():
+    zp = ZIP_PATHS["package"]
+    for edition in ("pro", "standard"):
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
             extract_dir = td_path / "pkg"
@@ -357,7 +357,7 @@ def check_packaged_zip_e2e() -> None:
 def check_end_user_edge_cases() -> None:
     import stat
     live_root = find_fusion_root()
-    zp = ZIP_PATHS["standard"]
+    zp = ZIP_PATHS["package"]
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
         extract_dir = td_path / "pkg (user '1') تعريب"

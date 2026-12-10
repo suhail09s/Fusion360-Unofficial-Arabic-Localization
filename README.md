@@ -38,14 +38,16 @@
 
 > [!NOTE]
 > **ملاحظة حول النصوص السحابية وأمان النظام / Note on Cloud-Fetched Text & Windows Security:**  
-> هذه الأداة تهدف إلى **أمان النظام أولاً** وتجنّب أي تعديل حساس على بيانات النظام، لذلك تبقى النصوص السحابية المحدودة بالإنجليزية في كلتا النسختين (**Pro** و**Standard**)، بينما تبقى القوائم الجانبية في الصفحة الرئيسية (`فتح...`، `جديد...`، `بلدي فيوجن`، `مشاريعنا`، `عينات`، `آخر فتح`) مُعرَّبة بالكامل مع تعريب الحزمة المحلية لصفحة البداية (`102` نص لوضع عدم الاتصال).  
-> *Some UI surfaces in Fusion 360 are fetched dynamically over HTTPS from Autodesk's servers when online (such as the inner **Home Tab** WebView, Autodesk Assistant, and cloud notifications). Forcing full translation on that online WebView would require HTTPS interception (local root CA/proxy) or injecting unsigned native DLLs, which conflicts with **Windows security and Smart App Control**. This tool's priority is staying **as safe as possible and avoiding system data modifications**, so those minimal cloud strings remain cleanly in English in both **Pro** and **Standard**, while native Home controls (`Open...`, `New...`, `My Fusion`, `Our Projects`, `Samples`, `Last Opened`) and the local offline Home Tab bundle (`102` keys) are localized cleanly.*
+> هذه الأداة تهدف إلى **أمان النظام أولاً** وتجنّب أي تعديل حساس على بيانات النظام، لذلك تبقى النصوص السحابية المحدودة و**ViewCube** بالإنجليزية في كلتا النسختين (**الكاملة Complete** و**الآمنة / المحدودة Safe**)، بينما تبقى القوائم الجانبية في الصفحة الرئيسية (`فتح...`، `جديد...`، `بلدي فيوجن`، `مشاريعنا`، `عينات`، `آخر فتح`) مُعرَّبة بالكامل مع تعريب الحزمة المحلية لصفحة البداية (`102` نص لوضع عدم الاتصال).  
+> *Some UI surfaces in Fusion 360 are fetched dynamically over HTTPS from Autodesk's servers when online (such as the inner **Home Tab** WebView, Autodesk Assistant, and cloud notifications). Forcing full translation on that online WebView would require HTTPS interception (local root CA/proxy) or injecting unsigned native DLLs, which conflicts with **Windows security and Smart App Control**. This tool's priority is staying **as safe as possible and avoiding system data modifications**, so those minimal cloud strings and **ViewCube** remain cleanly in English in both **Complete** and **Safe / Limited** modes, while native Home controls (`Open...`, `New...`, `My Fusion`, `Our Projects`, `Samples`, `Last Opened`) and the local offline Home Tab bundle (`102` keys) are localized cleanly.*
 
 ---
 
-## مقارنة النسختين المتوفرتين / Standard vs. Pro Edition
+## مقارنة الوضعين داخل المثبّت / Safe (Limited) vs. Complete Mode
 
-| الميزة / Feature | النسخة القياسية (**Standard**) | النسخة المعدّلة (**Pro — موصى بها**) |
+> **الفرق الوحيد بين الوضعين هو تعريب بيئة التصنيع (Manufacture / CAM فقط)** — كلا الوضعين متضمنان داخل ملف تحميل واحد (`Fusion360-Arabic.zip`)، وكلاهما يُبقي **ViewCube** والنصوص السحابية بالإنجليزية.
+
+| الميزة / Feature | النسخة الآمنة / المحدودة (**Safe / Limited**) | النسخة الكاملة (**Complete — الافتراضية**) |
 | :--- | :--- | :--- |
 | تعريب قوائم التصميم والرسم والإلكترونيات والمواد | كامل (`en-US`) | كامل (`en-US`) |
 | تعريب بيئة التصنيع (**Manufacture / CAM360**) | تبقى **بالإنجليزية** (بدون تعديل DLL) | **كامل بالعربية** (عبر `NaNeuCAM10.dll`) |
@@ -70,30 +72,29 @@
 
 ## التثبيت / Installation
 
-### روابط التحميل المباشر (أحدث إصدار) / Direct Download Links
-- **[تحميل النسخة المعدّلة Pro (موصى بها) — `Fusion360-Arabic-Pro.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/Fusion360-Arabic-Pro.zip)**
-- **[تحميل النسخة القياسية Standard — `Fusion360-Arabic-Standard.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/Fusion360-Arabic-Standard.zip)**
+### رابط التحميل المباشر (أحدث إصدار) / Direct Download Link
+- **[تحميل حزمة التعريب الشاملة — `Fusion360-Arabic.zip`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/Fusion360-Arabic.zip)** *(تتضمّن النسخة الكاملة افتراضيًا والنسخة الآمنة/المحدودة)*
 - **[بصمات التحقق `SHA256SUMS.txt`](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest/download/SHA256SUMS.txt)**
 - [صفحة جميع الإصدارات / Latest Releases](https://github.com/suhail09s/Fusion360-Unofficial-Arabic-Localization/releases/latest)
 
 ### للمستخدمين (عبر Releases) — العربية
-1. حمّل وفك ضغط **`Fusion360-Arabic-Pro.zip`** (أو **`Fusion360-Arabic-Standard.zip`**) من صفحة **Releases** في مجلد مستقل (لا تشغّل الملفات من داخل الضغط مباشرة).
+1. حمّل وفك ضغط **`Fusion360-Arabic.zip`** من صفحة **Releases** في مجلد مستقل (لا تشغّل الملفات من داخل الضغط مباشرة).
 2. تأكد من **إغلاق Autodesk Fusion 360 بالكامل** قبل التثبيت.
-3. شغّل **`Install-Arabic.bat`**.
+3. شغّل **`Install-Arabic.bat`** واختر **النسخة الكاملة (Complete — الافتراضية)** أو **النسخة الآمنة / المحدودة (Safe / Limited)**.
 4. (اختياري) انتقل إلى تبويب **المصطلحات الشائعة** لاختيار المسمّيات المفضّلة لديك أو اختيار **نمط الورش الدارج**.
 5. اضغط **تثبيت / تحديث التعريب** ثم افتح Fusion 360.
 
 ### For End Users (Releases) — English
-1. Download and extract **`Fusion360-Arabic-Pro.zip`** (or **`Fusion360-Arabic-Standard.zip`**) from **Releases** into its own folder.
+1. Download and extract **`Fusion360-Arabic.zip`** from **Releases** into its own folder.
 2. **Close Autodesk Fusion 360 completely** before patching.
-3. Run **`Install-Arabic.bat`**, customize common CAD/CAM terms in the second tab if desired, and click **Install / Update**.
+3. Run **`Install-Arabic.bat`**, choose **Complete** (default) or **Safe / Limited**, customize CAD/CAM terms in the second tab if desired, and click **Install / Update**.
 4. Launch Fusion 360 normally.
 
 ---
 
 ## الإزالة والتحديثات / Restore & Future Updates
 
-- **الإزالة / Restore:** شغّل **`Uninstall-Arabic.bat`** (أو من سطر الأوامر: `python src/apply_pack.py --restore`) لاستعادة جميع الملفات الأصلية (بما في ذلك `NaNeuCAM10.dll` في نسخة Pro) وإعداد اللغة السابق.
+- **الإزالة / Restore:** شغّل **`Uninstall-Arabic.bat`** (أو من سطر الأوامر: `python src/apply_pack.py --restore`) لاستعادة جميع الملفات الأصلية (بما في ذلك `NaNeuCAM10.dll` في النسخة الكاملة) وإعداد اللغة السابق.
 - **تحديثات Fusion 360 / Updates:** عند صدور تحديث جديد من Autodesk، يُنشئ البرنامج مجلد إصدار جديدًا؛ أعد تشغيل **`Install-Arabic.bat`** فقط لإعادة تطبيق التعريب خلال ثوانٍ.
 
 ---

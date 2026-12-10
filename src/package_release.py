@@ -77,9 +77,9 @@ README_AR = """<details>
 <summary>English Technical Summary (Click to expand)</summary>
 
 - **Scope:** Localizes ~50,000+ UI strings across Autodesk Fusion 360 (`StringTable`, `CAM360`, `FusionDocAcad`, `AdMaterialUI.qm`, `AdCoreUnitsUI.qm`, `AdUICore.qm`, `ContentServiceUIImp.qm`, `eagle_*.qm`, `Walkthrough`, and `qtbase_*.qm`).
-- **Two Editions:**
-  - **Standard (`-Mode standard`):** Deploys into `tr-TR` without modifying any `.exe` or `.dll` binaries (Windows Smart App Control compatible). Remote webviews, ViewCube, and unlocalized OS/CAD slots fall back to Turkish.
-  - **Pro (`-Mode pro`):** Deploys into `en-US` and dynamically patches the single UTF-16LE `hu-HU -> hu` locale-table entry in `Applications\\CAM360\\NaNeuCAM10.dll` to `en-US -> en` alongside `english_en.xml` so every unlocalized, cloud-hosted, or OS-level UI element (ViewCube, Autodesk Assistant, banners, `AM/PM`) falls back cleanly to **English** instead of Turkish.
+- **Two Modes (inside one installer):**
+  - **Complete (`-Mode pro`, default):** Deploys into `en-US` and dynamically patches the single UTF-16LE `en-US -> en` locale-table entry in `Applications\\CAM360\\NaNeuCAM10.dll` so the **Manufacture (CAM)** workspace is also localized in Arabic.
+  - **Safe / Limited (`-Mode standard`):** Deploys into `en-US` without modifying any `.exe` or `.dll` binaries (100% Windows Smart App Control compatible). The **only difference** from Complete is that **Manufacture (CAM)** stays in English; ViewCube and cloud-hosted UI remain in English in both modes.
 - **Layout:** Keeps outer Qt layout direction `LTR` by default for 3D viewport/toolbar stability (`-Rtl` flag available for experimental Qt mirroring).
 - **Reversible:** Tracks SHA-256 checksums and newly created files per Fusion build hash in `%LOCALAPPDATA%\\Fusion360-Arabic\\backups\\<build>\\manifest.json`.
 - **Customizable Terminology:** Context-scoped (`when_en`) user keyword overrides via `%LOCALAPPDATA%\\Fusion360-Arabic\\terminology_prefs.json` and the **Common Keywords** UI tab (38 frequent Fusion 360 terms with Technical Arabic and Workshop presets).
@@ -90,26 +90,29 @@ README_AR = """<details>
 
 حزمة تعريب شاملة لبرنامج **Autodesk Fusion 360** تغطي القوائم والأوامر، التصميم الصلب والسطحي والصفائح المعدنية، التصنيع (CAM)، الرسم الهندسي، الإلكترونيات، محرر المواد، الوحدات، والتفضيلات، مع تبويب خاص لتخصيص **المصطلحات الشائعة** حسب أسلوبك المفضّل.
 
-## مقارنة النسختين المتوفرتين
+## مقارنة الوضعين المتاحين داخل المثبّت
 
-| الميزة | النسخة القياسية (**Standard**) | النسخة المعدّلة (**Pro — موصى بها**) |
+| الميزة | النسخة الآمنة / المحدودة (**Safe / Limited**) | النسخة الكاملة (**Complete — الافتراضية**) |
 | :--- | :--- | :--- |
-| تعريب القوائم وأوامر التصميم والتصنيع | كامل | كامل |
+| تعريب قوائم التصميم والرسم والإلكترونيات والمواد | كامل | كامل |
+| تعريب بيئة التصنيع (**Manufacture / CAM**) | تبقى **بالإنجليزية** (بدون تعديل DLL) | **كامل بالعربية** (عبر `NaNeuCAM10.dll`) |
 | تعديل ملفات البرنامج (`.dll`) | لا يُعدِّل أي ملف تنفيذي | تعديل ديناميكي وحيد في `NaNeuCAM10.dll` |
-| التوافق مع Smart App Control | متوافق 100% | يتطلب السماح للـ DLL المعدّل |
-| النصوص السحابية و ViewCube والمساعد | تظهر باللغة التركية | تظهر باللغة **الإنجليزية** |
+| التوافق مع Smart App Control | متوافق 100% | قد يتطلب السماح للـ DLL المعدّل |
+| النصوص السحابية و ViewCube والمساعد | تظهر **بالإنجليزية** | تظهر **بالإنجليزية** |
+
+> **ملاحظة:** الفرق الوحيد بين الوضعين هو تعريب بيئة **التصنيع (Manufacture)**؛ أما **ViewCube** والنصوص السحابية فتظهر بالإنجليزية في كلتا النسختين.
 
 ## التثبيت السريع
 
-1. فك ضغط ملف الأرشيف (`Fusion360-Arabic-Pro.zip` أو `Fusion360-Arabic-Standard.zip`) في مجلد مستقل (لا تشغّل الملفات من داخل الضغط مباشرة).
+1. فك ضغط ملف الأرشيف (`Fusion360-Arabic.zip`) في مجلد مستقل (لا تشغّل الملفات من داخل الضغط مباشرة).
 2. أغلق برنامج **Autodesk Fusion 360** إذا كان مفتوحًا.
 3. شغّل **`Install-Arabic.bat`**.
-4. تأكد من اختيار النسخة المناسبة من النافذة ثم اضغط **تثبيت / تحديث التعريب**.
+4. اختر الوضع المناسب من النافذة (**الكاملة Complete** افتراضيًا، أو **الآمنة / المحدودة Safe**) ثم اضغط **تثبيت / تحديث التعريب**.
 5. افتح **Fusion 360** كالمعتاد.
 
 ## الإزالة والاستعادة
 
-- شغّل **`Uninstall-Arabic.bat`** لاستعادة جميع الملفات الأصلية (بما في ذلك `NaNeuCAM10.dll` في نسخة Pro) وإعداد اللغة السابق.
+- شغّل **`Uninstall-Arabic.bat`** لاستعادة جميع الملفات الأصلية (بما في ذلك `NaNeuCAM10.dll` في النسخة الكاملة) وإعداد اللغة السابق.
 
 ## التحديثات المستقبلية للبرنامج
 
@@ -125,7 +128,7 @@ README_AR = """<details>
 
 يمكن تمرير الخيارات التالية إلى `Install-Arabic.bat` أو `data\\installer.ps1`:
 
-- `-Mode standard|pro` : تحديد النسخة القياسية (`standard`) أو المعدّلة (`pro`).
+- `-Mode pro|standard` : تحديد النسخة الكاملة (`pro` — افتراضي) أو الآمنة / المحدودة (`standard`).
 - `-Silent` : تثبيت أو إزالة صامتة بدون نافذة.
 - `-Rtl` : تفعيل عكس اتجاه النوافذ بالكامل (RTL) في Qt (تجريبي).
 - `-UpdateIfChanged` : التحديث التلقائي فقط إذا تغيّر إصدار `Fusion360.exe` أو تعدّلت الملفات.
@@ -134,9 +137,9 @@ README_AR = """<details>
 """
 
 
-def _write_edition(edition_name: str, default_mode: str, hashed_map: dict[str, str], ps1_text: str) -> Path:
-    rel_dir = DIST_DIR / f"Fusion360-Arabic-{edition_name}"
-    zip_path = DIST_DIR / f"Fusion360-Arabic-{edition_name}.zip"
+def _write_edition(package_name: str, default_mode: str, hashed_map: dict[str, str], ps1_text: str) -> Path:
+    rel_dir = DIST_DIR / package_name
+    zip_path = DIST_DIR / f"{package_name}.zip"
     if rel_dir.exists():
         shutil.rmtree(rel_dir, ignore_errors=True)
     data_out = rel_dir / "data"
@@ -170,7 +173,7 @@ def _write_edition(edition_name: str, default_mode: str, hashed_map: dict[str, s
                 zf.write(file_path, file_path.relative_to(rel_dir).as_posix())
 
     size_mb = zip_path.stat().st_size / (1024 * 1024)
-    print(f"Built {edition_name} ZIP: {zip_path} ({size_mb:.2f} MB, {len(hashed_map)} hashed translations)")
+    print(f"Built {package_name} ZIP: {zip_path} ({size_mb:.2f} MB, {len(hashed_map)} hashed translations)")
     return zip_path
 
 
@@ -197,16 +200,21 @@ def build_release() -> list[Path]:
         raise FileNotFoundError(f"Neither {CACHE_PATH} nor {HASHED_REPO_DICT} exists.")
 
     ps1_text = (WORKSPACE / "src/installer.ps1").read_text(encoding="utf-8-sig")
-    # Clean legacy single-edition artifacts if present
-    for legacy in [DIST_DIR / "Fusion360-Arabic-Release", DIST_DIR / "Fusion360-Arabic.zip"]:
+    # Clean legacy two-edition artifacts if present
+    for legacy in [
+        DIST_DIR / "Fusion360-Arabic-Release",
+        DIST_DIR / "Fusion360-Arabic-Standard",
+        DIST_DIR / "Fusion360-Arabic-Pro",
+        DIST_DIR / "Fusion360-Arabic-Standard.zip",
+        DIST_DIR / "Fusion360-Arabic-Pro.zip",
+    ]:
         if legacy.is_dir():
             shutil.rmtree(legacy, ignore_errors=True)
         elif legacy.is_file():
             legacy.unlink()
 
     zips = [
-        _write_edition("Standard", "standard", hashed_map, ps1_text),
-        _write_edition("Pro", "pro", hashed_map, ps1_text),
+        _write_edition("Fusion360-Arabic", "pro", hashed_map, ps1_text),
     ]
     sums_lines = []
     for zp in zips:
